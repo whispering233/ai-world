@@ -102,6 +102,19 @@ describe('REFEREE_SYSTEM：物品位置', () => {
   })
 })
 
+describe('refereePrompt：收件人', () => {
+  it('带 to 的 claim 出现在 prompt 里；没带的不补空字段', () => {
+    const withTo: Claim[] = [
+      { id: 'c1', actor: 'ann', text: '你听见了？', kind: 'say', to: 'player' },
+      { id: 'c2', actor: 'bob', text: '嗯。', kind: 'say' },
+    ]
+    const prompt = refereePrompt({ clock: 10, claims: withTo, context: '现场' })
+
+    expect(prompt).toContain('"to": "player"')
+    expect(prompt.match(/"to"/g)).toHaveLength(1)
+  })
+})
+
 describe('refereePrompt：世界设定', () => {
   it('canon 渲染成世界设定块', () => {
     const prompt = refereePrompt({ clock: 10, claims, context: '现场', canon: ['这家酒馆欠着银行的债', '安不卖赊账'] })

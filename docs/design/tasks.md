@@ -3,18 +3,9 @@
 > 只放**未完成**的卡片；完成的卡片直接删除，历史在 `CHANGELOG.md` 与 git 记录里。
 > 设计口径进 `docs/design/*`，下一步候选进 [backlog.md](backlog.md) §5。
 
-依赖顺序：**卡 1 → 卡 3 → 卡 4 → 卡 5**；卡 2 / 6 / 7 / 8 / 9 可并行；卡 10 最后。
-卡 1 是唯一硬前置：没有 `to`，停止判据与唤醒都无从谈起。
+依赖顺序：**卡 3 → 卡 4 → 卡 5**；卡 2 / 6 / 7 / 8 / 9 可并行；卡 10 最后。
 
 ---
-
-## 卡 1：人物的 claim 带收件人（`to`）
-
-- **目标**：人物说话时能声明"说给谁"，进 journal，并且裁判看得到。
-- **范围**：`packages/core/src/cognition.ts`（输出字段 + 解析）、`referee.ts`（`Claim.to` 注释、`refereePrompt` 带上 `to`）、`beat.ts`（把 `to` 放进 claim）、测试。
-- **验收**：`to` 是显示名，反解成实体 id；不在场 / 指向自己 / 重名 → **丢掉 `to` 但保留 claim**；`inner` 永远不带 `to`；journal 的 `claims` 里能看到 `to`；裁判 prompt 里出现 `to`。
-- **依据**：40 §4、20 §2、30 §3、db/schema §3。
-- **回滚**：删字段与解析，claim 形状回到只有 `{id, actor, text, kind}`。
 
 ## 卡 2：`BeatResult.outcome` 三分与 silent 语义
 

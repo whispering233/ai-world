@@ -101,6 +101,23 @@ describe('createCognition：crossTalk 第二轮', () => {
   })
 })
 
+describe('createStubCognition：收件人', () => {
+  it('to 原样带出（显示名，不在这一步解析）', async () => {
+    const script = JSON.stringify({ inner: '', outward: '你听见了？', to: '安' })
+    const { output } = await createStubCognition([script]).think(input())
+
+    expect(output.to).toBe('安')
+  })
+
+  it('没有 to / 非字符串 → 缺省', async () => {
+    const missing = JSON.stringify({ inner: '', outward: '嗯。' })
+    const wrong = JSON.stringify({ inner: '', outward: '嗯。', to: 3 })
+
+    expect((await createStubCognition([missing]).think(input())).output.to).toBeUndefined()
+    expect((await createStubCognition([wrong]).think(input())).output.to).toBeUndefined()
+  })
+})
+
 describe('createStubCognition：合法 JSON 切分', () => {
   it('inner 写 thought(w=1)，outward 写 seen(w=2)', async () => {
     const script = JSON.stringify({ inner: '忍住没骂', outward: '我不渴。', selfChange: '' })

@@ -6,7 +6,7 @@ import { runBeat, type BeatInput } from './beat.ts'
 import { createStubCognition } from './cognition.ts'
 import type { Character } from './character.ts'
 import { createStubNarrator, type NarrationInput } from './narrate.ts'
-import { createStubReferee, type RefereeInput, type RefereeOutput } from './referee.ts'
+import { createStubReferee, type Claim, type RefereeInput, type RefereeOutput } from './referee.ts'
 import { openScene } from './scene.ts'
 import { openStore, replay, replayCharacters, type Store } from './store.ts'
 import { createStubSuggester } from './suggest.ts'
@@ -155,6 +155,100 @@ describe('runBeat：玩家输入可见', () => {
 
     expect(seen.every((s) => s.includes('玩家这一拍提出（尚未裁决）：我把银元放在柜台上'))).toBe(true)
     expect(seen.some((s) => s.includes('玩家刚才说/做'))).toBe(false)
+  })
+})
+
+describe('runBeat：claim 的收件人（决策 #56）', () => {
+  function named(input: BeatInput): BeatInput {
+    return { ...input, names: { player: '你', ann: '安', doc: '道森医生', counter: '柜台' } }
+  }
+
+  function judgeSees(seen: Claim[]) {
+    return {
+      async judge({ claims }: { claims: readonly Claim[] }) {
+        seen.push(...claims)
+        return {
+          order: [],
+          verdicts: claims.map((c) => ({ claimId: c.id, actor: c.actor, ok: true, deltas: [], duration: 1 })),
+          observations: {},
+          driveHits: [],
+        }
+      },
+    }
+  }
+
+  it('指向在场者与玩家：claim 带实体 id，并进 journal', async () => {
+    const store = tmpStore()
+    const input = named(base(store, []))
+    const seen: Claim[] = []
+    input.deps.referee = judgeSees(seen)
+    input.deps.cognition = createStubCognition([
+      JSON.stringify({ inner: '', outward: '道森医生，你听见了？', to: '道森医生' }),
+      JSON.stringify({ inner: '', outward: '你过来。', to: '你' }),
+    ])
+    await runBeat(input)
+
+    expect(seen.find((c) => c.actor === 'ann')?.to).toBe('doc')
+    expect(seen.find((c) => c.actor === 'doc')?.to).toBe('player')
+    const claims = store.readJournal().find((e) => e.type === 'beat')?.claims ?? []
+    expect(claims.find((c) => c.actor === 'ann')?.to).toBe('doc')
+  })
+
+  it('指向自己 / 陈设：丢 to，claim 照常', async () => {
+    const store = tmpStore()
+    const input = named(base(store, []))
+    const seen: Claim[] = []
+    input.deps.referee = judgeSees(seen)
+    input.deps.cognition = createStubCognition([
+      JSON.stringify({ inner: '', outward: '安，冷静点。', to: '安' }),
+      JSON.stringify({ inner: '', outward: '杯子在柜上。', to: '柜台' }),
+    ])
+    await runBeat(input)
+
+    expect(seen.find((c) => c.actor === 'ann')?.to).toBeUndefined()
+    expect(seen.find((c) => c.actor === 'doc')?.to).toBeUndefined()
+    expect(seen.filter((c) => c.actor !== 'player')).toHaveLength(2)
+  })
+
+  it('指向不在场者：丢 to', async () => {
+    const store = tmpStore()
+    const input = named(base(store, []))
+    input.world.ledger.at['doc'] = 'street'
+    const seen: Claim[] = []
+    input.deps.referee = judgeSees(seen)
+    input.deps.cognition = createStubCognition([
+      JSON.stringify({ inner: '', outward: '道森医生，你听见了？', to: '道森医生' }),
+    ])
+    await runBeat(input)
+
+    expect(seen.find((c) => c.actor === 'ann')?.to).toBeUndefined()
+  })
+
+  it('同名歧义：丢 to，不猜', async () => {
+    const store = tmpStore()
+    const input = named(base(store, []))
+    input.characters = new Map([
+      ...input.characters,
+      ['bob', { id: 'bob', core: '闲汉', voice: '短句', drives: [], beliefs: {}, experience: [] }],
+    ])
+    input.world.ledger.at['bob'] = 'saloon'
+    input.scene = openScene({
+      id: 's2',
+      place: 'saloon',
+      clock: 0,
+      participants: ['player', 'ann', 'doc', 'bob'],
+    })
+    input.names = { player: '你', ann: '安', doc: '安', bob: '安' }
+    const seen: Claim[] = []
+    input.deps.referee = judgeSees(seen)
+    input.deps.cognition = createStubCognition([
+      JSON.stringify({ inner: '', outward: '安，你听见了？', to: '安' }),
+      JSON.stringify({ inner: '', outward: '嗯。' }),
+      JSON.stringify({ inner: '', outward: '嗯。' }),
+    ])
+    await runBeat(input)
+
+    expect(seen.find((c) => c.actor === 'ann')?.to).toBeUndefined()
   })
 })
 

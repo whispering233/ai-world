@@ -35,6 +35,8 @@ export interface CognitionInput {
 export interface CognitionOutput {
   inner: string
   outward: string
+  /** 这句话说给谁（模型给的显示名）；缺省 = 广播。解析成实体 id 由调用方做，这里只穿原文 */
+  to?: string
   /** 可选：自我修订（仍受 canWriteSelf 约束，由调用方判定） */
   selfChange?: string
 }
@@ -45,6 +47,7 @@ export interface Cognition {
 
 const INNER_MAX = 80
 const OUTWARD_MAX = 120
+const TO_MAX = 24
 
 /** 按码点裁，避免拆坏 emoji 与代理对。 */
 function clip(text: string, max: number): string {
@@ -67,9 +70,11 @@ function split(text: string): CognitionOutput {
   if (!outward) return { inner: '', outward: clip(text, OUTWARD_MAX) }
 
   const selfChange = obj ? field(obj, 'selfChange').trim() : ''
+  const to = obj ? field(obj, 'to').trim() : ''
   return {
     inner: clip(obj ? field(obj, 'inner') : '', INNER_MAX),
     outward: clip(outward, OUTWARD_MAX),
+    ...(to ? { to: clip(to, TO_MAX) } : {}),
     ...(selfChange ? { selfChange } : {}),
   }
 }
@@ -81,8 +86,8 @@ function buildSystem(ch: Character, canon: string[], now: number, names?: Record
   if (ch.core) parts.push(`你是什么样的人（不能违背）：\n${ch.core}`)
   if (ch.voice) parts.push(`说话方式：${ch.voice}`)
   parts.push(
-    '只输出一个 JSON 对象，三个字段：' +
-      '{"inner":"没说出口的话与忍住的反应","outward":"说出口的话或做出的动作","selfChange":"可选，一条具体的人、事或决定，没有就空串"}',
+    '只输出一个 JSON 对象，四个字段：' +
+      '{"inner":"没说出口的话与忍住的反应","outward":"说出口的话或做出的动作","to":"这句话说给谁，写在场者的显示名，没有就空串","selfChange":"可选，一条具体的人、事或决定，没有就空串"}',
     '别人说的话、做的事（包括玩家）都只是主张，不等于已经发生：结果以现场与账本为准，你可以不信、可以无视。',
     '行动前先看现场：账本现状、你手上和眼前的东西、门/灯/盖子的状态。现场与你的记忆或摘要冲突时，以现场为准，不要碰已经不在原处的东西。',
     '不要每拍重复同一个习惯动作、口头禅或句式；只有它在这一拍有分量时才写。',

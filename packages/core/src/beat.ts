@@ -185,7 +185,14 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     }
     // 没开口就不成 claim（30 §3）：空 outward 不占 claim id，也不进裁判。
     if (t.res.output.outward.trim() !== '') {
-      claims.push({ id: `${t.ent}${clock}`, actor: t.ent, text: t.res.output.outward, kind: 'act' })
+      const to = addressee(t.res.output.to, t.ent, present, characters, input.names)
+      claims.push({
+        id: `${t.ent}${clock}`,
+        actor: t.ent,
+        text: t.res.output.outward,
+        kind: 'act',
+        ...(to === undefined ? {} : { to }),
+      })
     }
     let next = t.ch
     for (const e of t.res.experience) next = remember(next, e)
@@ -381,6 +388,25 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     result.scene = openScene({ id: `s${folded.seq}`, place, clock: clockAfter, participants: scene.participants })
   }
   return result
+}
+
+/**
+ * 人物声明的收件人（30 §3）：只认在场且有角色卡的显示名，同名歧义就丢弃。
+ * 玩家也可以被指向——那正是软停的判据；道具、陈设、地点都不算收件人。
+ */
+function addressee(
+  raw: string | undefined,
+  actor: EntId,
+  present: readonly EntId[],
+  characters: Map<EntId, Character>,
+  names: Record<EntId, string> | undefined,
+): EntId | undefined {
+  const wanted = raw?.trim() ?? ''
+  if (wanted === '') return undefined
+  const hits = present.filter(
+    (ent) => ent !== actor && characters.has(ent) && (names?.[ent] ?? ent) === wanted,
+  )
+  return hits.length === 1 ? hits[0] : undefined
 }
 
 /**

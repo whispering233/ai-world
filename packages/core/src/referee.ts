@@ -17,7 +17,7 @@ export interface Claim {
   actor: EntId
   text: string
   kind: ClaimKind
-  /** 这次发言的对象；只有玩家 claim 用，实体 id 由服务端按显示名解析（docs/db/schema.md §3） */
+  /** 这次发言的对象；玩家与人物都可填，缺省 = 广播（docs/db/schema.md §3） */
   to?: EntId
 }
 
@@ -274,7 +274,13 @@ deltas 只能使用这些 op：move{who,to} / transfer{from,to,item,n} / consume
 
 /** 裁判的用户消息（工具调用与纯文本回退共用同一段，便于对照测速） */
 export function refereePrompt(input: RefereeInput): string {
-  const claims = input.claims.map((c) => ({ claimId: c.id, actor: c.actor, kind: c.kind, text: c.text }))
+  const claims = input.claims.map((c) => ({
+    claimId: c.id,
+    actor: c.actor,
+    kind: c.kind,
+    text: c.text,
+    ...(c.to === undefined ? {} : { to: c.to }),
+  }))
   const canon = input.canon?.length ? `世界设定：\n${input.canon.map((c) => `- ${c}`).join('\n')}\n\n` : ''
   return `${canon}当前时刻（分钟）：${input.clock}\n\n现场：\n${input.context}\n\n待裁决的主张：\n${JSON.stringify(claims, null, 2)}`
 }
