@@ -118,19 +118,20 @@ node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-ty
 
 对照两种输出通道（带工具 / 纯文本）的总耗时、输入输出 token、首字耗时，用来判断变慢是出在供应商、输出量还是工具调用上。
 
-### 6.1 多轮交叉对话实验（可选，一次性）
+### 6.1 20 拍回归基线
 
 ```sh
-pnpm experiment:multi-round -- --beats 6 --mode all --tag pilot-1
+pnpm experiment:multi-round -- --beats 20 --tag baseline-2x --force
 ```
 
-三臂：`baseline`（当前单次认知）、`self-retry`（控制臂：同样两轮，但第二轮只看自己的草稿）、`cross-talk`（第二轮看其他人的公开输出）。只共享 `outward`，`inner` 永不跨人；裁判仍是唯一写入口。产物在 `data/experiment/<tag>/<arm>/`，`report.md` 是汇总与样本。设计与指标见 [../research/multi-agent-architectures.md](../research/multi-agent-architectures.md) §6。
+单臂（baseline）：只跑当前生产路径，产物在 `data/experiment/<tag>/baseline/`，`report.md` 是汇总与样本；`backlog.md` §4 那张基线表就是它跑出来的。设计与指标见 [../research/multi-agent-architectures.md](../research/multi-agent-architectures.md) §6。
 
 ## 7. 常见故障
 
 | 现象 | 含义 | 处理 |
 | :--- | :--- | :--- |
 | `裁决失败（本拍无进展）` | 裁判三次尝试全失败 | 该拍空转、账本不动，继续输入即可 |
+| `/api/advance` 返回 `outcome:'silent'` | 这一拍没人开口，世界没有前进 | 正常停，不是错误；客户端交还控制权即可 |
 | `认知失败（本拍沉默）：<人>` | 某个人物调用失败 | 它这拍没开口，其余人照常结算 |
 | `Provider is not configured` | 模型串的 provider 与凭据不匹配 | 检查 `settings.json` 的 `defaultProvider` 与 `auth.json` |
 | 所有调用立刻报 `AggregateError (ETIMEDOUT)` | 启动命令漏了 `--network-family-autoselection-attempt-timeout=2000`，Node 250ms 选路上限掐断了慢链路连接 | 用 `pnpm play`，或手敲命令时补上该 flag |

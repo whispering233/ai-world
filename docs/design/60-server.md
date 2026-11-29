@@ -37,21 +37,31 @@ openScene（新场景，participants = 内容包全部人物 + 玩家）
 ## 3. 一拍的生命周期
 
 ```text
-POST /api/beat
+POST /api/beat（有玩家主张）/ POST /api/advance（无玩家主张）
   ├── 拿锁（已有拍 → 409 E_BEAT_IN_FLIGHT）
   ├── 起 SSE：每 1s 发 progress
-  ├── 聚焦解析（all:true = 显式所有人，跳过；显式 to 优先；没有 to 时按正文唯一人名/别名推断；推断失败 = 所有人）
+  ├── 聚焦解析（只对 beat；all:true = 显式所有人，跳过；显式 to 优先；没有 to 时按正文唯一人名/别名推断；推断失败 = 所有人）
   ├── runBeat(...)
-  │     ├── 认知并发（焦点模式只叫玩家 + 目标；人物失败 → 本拍沉默，记 notes）
+  │     ├── 认知并发（玩家拍：玩家 + 张力者 + 聚焦目标；自走拍：被指向者 + 最热者 k=2；人物失败 → 本拍沉默，记 notes）
   │     ├── 裁判（失败 → 整拍无进展，发 error，世界不动）
   │     ├── commit 账本 → 发 progress{phase:'settled'}
-  │     ├── 旁白 / 动作提示并行（旁白失败 → 事实摘要兜底；提示失败 → 无提示）
-  │     └── appendBeat → appendPassage
-  ├── 发 passage(BeatView) → state(PlayerState) → done
+  │     ├── 停止判据（纯函数，输入不含旁白文本）→ 决定 done.stop 与要不要跑提示
+  │     ├── 旁白（每拍；silent 拍没有）；动作提示只在 stop 且非 silent 的拍跑，与旁白并行
+  │     ├── appendBeat → appendPassage
+  │     └── 折场检查 → journal.scene/fold（**永远排在本拍之后**）
+  ├── 发 passage(BeatView) → state(PlayerState) → done{outcome, stop?}
   └── 放锁
 ```
 
 时间归属：`duration` 由 referee 给，`clock` 只按已提交 claim 的最大 duration 推进。服务端不改这个语义，只负责把它投影出去。
+
+停止判据要算在旁白**之前**（提示只在交还控制权的那一拍跑），折场的执行要留在写 journal **之后**（否则 `scene/fold` 会排到拍本身前面，replay 顺序就错了）。
+
+### 3.1 自走回合在客户端
+
+`/api/advance` 每请求只推进一拍。客户端按三件事决定要不要再请求：`done.stop` 里有没有硬停、有没有软停（`ignoreSoftStop` 为真时忽略软停）、本回合拍数是否已达 `maxBeats`。
+
+服务端不持有回合状态：拿锁、结算、落盘、放锁都是一拍的事。这样“一拍单飞”仍然只针对一拍，不会因为自走把锁拉长到整轮；也不存在“服务端推进了一个没人看着的世界”。
 
 ## 4. 中止语义
 
@@ -59,6 +69,7 @@ POST /api/beat
 | :--- | :--- |
 | 提交前断开 | 中止在途模型调用；不落 journal、不落 passage；世界不变 |
 | 提交后断开 | 服务端仍写完 passage 落盘；重连靠 `GET /api/session` 全量重建 |
+| 自走期间打字 | **不中止**：当前拍跑完并提交，客户端收到 `done` 后不再请求下一拍；你的话成为下一拍的 claim |
 | 客户端主动取消 | 不发取消请求，断开连接即取消 |
 
 实现：每拍一个 `AbortController`；`Llm` 用一个薄包装把 `signal` 注入每次 `chat()`，并把底层调用与 `signal` 做 `Promise.race`（不指望 provider 老实看 signal）。断连检测三路都接：`stream.onAbort`、`c.req.raw.signal`、`close`。
@@ -174,6 +185,8 @@ packages/web      ← shared：React SPA（拿不到 core，边界由 pnpm 严�
 | :--- | :--- |
 | 单个人物认知失败 | 该人物本拍沉默，其余照常结算；记 `notes` |
 | 裁判失败 | 整拍无进展；账本不动、journal 不落；SSE 发 `error`；前端提示"这一拍没有发生" |
+| 本拍无人开口（被叫到的人全都成功、都没开口） | 不落 journal、不推 `clock`、不发 `passage`；`advance` 路由下这是硬停（`outcome:'silent'`），`beat` 路由下不可能发生（玩家 claim 一定在 claims 里） |
+| 被叫到的人全部调用失败 | 不能算 `silent`：`outcome:'failed'`，走 `error` + `notes`。把降级说成“没人开口”会吞掉 `notes` |
 | 旁白失败 | 用事实摘要兜底，`source: 'fallback'`；**世界已结算**，前端显示兜底文本并标注 |
 | passage 落盘失败 | journal 已落，不回滚；`BeatView.passage` 缺省，前端显示"这一叙述没有保存" |
 | 内容加载失败 | 启动即失败并打印 `validatePack` 的逐条错误；不进入"半可用"状态 |
@@ -185,5 +198,6 @@ packages/web      ← shared：React SPA（拿不到 core，边界由 pnpm 严�
 - 服务端 `--author` 开关、独立作者入口、构建期移除
 - 内容热生效、内容版本回滚、内容编辑的 git 提交
 - 多世界存档槽（同一世界多份存档）、离线推进
+- 服务端持有自走循环、按定时器推进世界
 - 前端直连模型（key 不进浏览器）
 - 数据库、队列、多进程、ECS、向量库、storylet 运行时

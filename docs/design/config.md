@@ -23,6 +23,9 @@
 | `models.suggest` | 否 | 动作提示角色。缺省跟随 `cognition`，不另立一档（`50 §2`） |
 | `sessionIdPrefix` | 否 | opencode 的路由头前缀，缺省 `play`；每次运行追加随机后缀 |
 | `retry` | 否 | 临时错误重试：`{ enabled, maxRetries, baseDelayMs }`。缺省取 `packages/core/src/llm.ts` 的 `DEFAULT_RETRY`（唯一来源）；不写就等于缺省，不必把默认值抄进文件 |
+| `autoAdvance.maxBeats` | 否 | 一次自走回合最多推进几拍（整数，clamp `[1,12]`，缺省 3）。**由客户端计数并消费**，服务端只经 `GET /api/session` 下发；它不是世界状态，不进 journal |
+
+这份文件实际是**运行配置**，不是只装模型：`retry` 与 `autoAdvance` 都不是模型串。名字沿用 `models.json` 是因为路径被 `AI_WORLD_CONFIG` 钉住了；第三个非模型字段出现时再改名，不为一个字段提前动。
 
 ### 1.1 缺省值从 pi 自己的设置推导
 
@@ -72,7 +75,7 @@ provider 侧：PI_PROVIDER > ~/.pi/agent/settings.json 的 defaultProvider
 
 ## 4. 其他运行时参数
 
-暂不提供配置文件，目前写在代码里的常量：
+配置文件只有一份（`config/models.json`，含模型、`retry`、`autoAdvance`）；其余仍是写在代码里的常量：
 
 | 项 | 值 | 位置 |
 | :--- | :--- | :--- |

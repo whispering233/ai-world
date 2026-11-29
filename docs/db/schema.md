@@ -32,7 +32,7 @@
 | type | 是 | enum | `beat` \| `scene/fold` | 折场亦记一条 |
 | scene | 是 | string | | 场景 id，场景边界由此推出 |
 | clock | 是 | number | | 本拍时刻 |
-| claims | 是 | Claim[] | 一拍一人一条 | 本拍全部对外主张（折场记录为空）。`Claim = {id, actor, text, kind, to?}`；`to` 只用于玩家 claim，表示这次发言的对象（实体 id，由服务端按显示名解析） |
+| claims | 是 | Claim[] | 一拍一人一条 | 本拍全部对外主张（折场记录为空）。`Claim = {id, actor, text, kind, to?}`；`to` 表示这次发言的对象（实体 id，由显示名解析），玩家与人物都可填，缺省表示广播 |
 | order | 是 | EntId[] | | 结算顺序 |
 | verdicts | 是 | Verdict[] | | 含 ok/reason/deltas/duration |
 | driveHits | 否 | DriveHit[] | | 驱动热度增减 |

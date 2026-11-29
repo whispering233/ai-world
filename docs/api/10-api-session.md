@@ -18,6 +18,7 @@
 | beats | 是 | BeatView[] | | 按 `seq` 升序，含全部已发生的拍 |
 | inFlight | 是 | boolean | | 是否有拍正在结算（重连后用来恢复等待态） |
 | worlds | 否 | `{id,title,active}[]` | 按 `id` 升序 | 可选世界列表；由服务端在 `session.view()` 里补上，`playerView()` 纯函数投影不产生它，缺省表示“只有当前世界可选” |
+| autoAdvance | 是 | `{maxBeats}` | 整数 `[1,12]` | 客户端自走回合的播放上限，缺省 3，来自 `config/models.json` 的 `autoAdvance`。播放节奏，不是世界状态，不进 journal |
 
 ### 2.1 PlayerState
 
@@ -97,7 +98,8 @@
         "hints": ["问安账本的事", "把湿外套搭在椅背上", "看一眼地窖门"]
       }
     ],
-    "inFlight": false
+    "inFlight": false,
+    "autoAdvance": { "maxBeats": 3 }
   }
 }
 ```

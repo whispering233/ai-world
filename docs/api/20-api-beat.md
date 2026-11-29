@@ -1,4 +1,4 @@
-# `POST /api/beat` — 推进一拍（SSE）
+# `POST /api/beat` / `POST /api/advance` — 推进一拍（SSE）
 
 ## 1. 请求
 
@@ -17,7 +17,7 @@
 `text/event-stream`。帧顺序：
 
 ```text
-progress*  →  (passage → state → done)  |  error
+progress*  →  (passage → state)? → done  |  error
 ```
 
 | 帧名 | data 结构 | 何时发 |
@@ -25,10 +25,10 @@ progress*  →  (passage → state → done)  |  error
 | `progress` | `{elapsedMs, clockText, phase?}` | 每 1000ms 一次，兼作心跳；`clockText` 是本拍**开始前**的时刻；`phase:'settled'` 只在裁判返回、账本在内存落定后发一次 |
 | `passage` | `BeatView`（见 [10-api-session.md](10-api-session.md) §2.2） | 本拍已落 journal，且旁白已成型（含 fallback） |
 | `state` | `{clock, clockText, state}`，`state` 见 §2.1 | 紧接 `passage` |
-| `done` | `{seq}` | 帧流结束；`seq` 为本拍 journal 序号 |
+| `done` | `{seq, outcome, stop?}` | 帧流结束。`outcome: 'settled'`（本拍落账，前面有 `passage`）或 `'silent'`（无人开口，§5）。`seq` 为本拍 journal 序号（silent 时为 0）。`stop` 表示本拍之后该不该交还控制权：`'addressed'`（软停）/ `'fold'`（折场）/ `'silence'`（无人开口），缺省表示可以继续；`maxBeats` 由客户端数，不在服务端 |
 | `error` | `{code, msg}` | 失败；之后不再发帧 |
 
-**没有 `passage` 帧就是没有发生**：只有裁判调用失败（`E_MODEL_CALL`）或内容未加载（`E_NO_CONTENT`）时才会没有 `passage`。旁白失败**不**属于这类——它会带着事实摘要兜底的正文发出，`fallback: true`。
+**没有 `passage` 帧就是没有发生**：`/api/beat` 只有裁判调用失败（`E_MODEL_CALL`）或内容未加载（`E_NO_CONTENT`）时才会没有 `passage`；`/api/advance` 还会在“无人开口”时没有 `passage`（见 §5）。旁白失败**不**属于这类——它会带着事实摘要兜底的正文发出，`fallback: true`。
 
 ## 3. 并发与中止
 
@@ -36,6 +36,7 @@ progress*  →  (passage → state → done)  |  error
 - 客户端断开（`stream.onAbort` / `req.signal` / `close` 任一）：服务端中止在途的模型调用，**不落 journal、不落 passage**，世界不变。
 - 中止只发生在提交之前。提交之后（`passage` 帧已发出）断开，服务端仍把 passage 写完落盘，重连后由 `GET /api/session` 补齐。
 - 客户端不需要发取消请求；断开连接即为取消。
+- **暂停 ≠ 中止**：自走期间打字只表示“下一拍用我的话”，客户端收到当前的 `done` 后不再请求下一拍；要中止当前拍才断开连接。
 
 ## 4. `POST /api/reset` — 开新局
 
@@ -49,7 +50,19 @@ progress*  →  (passage → state → done)  |  error
 | 语义 | 内容编辑与**换世界**的唯一生效路径：保存内容 / 选另一个包后必须开新局 |
 | 不可撤销 | 是。前端必须二次确认 |
 
-## 5. 示例帧
+## 5. `POST /api/advance` — 无玩家主张的一拍
+
+自走用的就是这条路由：一拍里没有玩家 claim，其余与 `/api/beat` 完全相同（同样的裁判、账本、journal、折场）。
+
+| 字段 | 是否必选 | 数据类型 | 备注 |
+| :--- | :--- | :--- | :--- |
+| ignoreSoftStop | 否 | boolean | `true` 表示“继续”：忽略软停（有人对你说话）继续跑，直到硬停或客户端自己数满 `maxBeats`。缺省 `false` |
+
+- 请求体可以完全为空：`{}` 即“让世界走一拍”。
+- **`seq: 0` 只可能出现在这条路由**：本拍无人开口（`done.outcome: 'silent'`），不落 journal、不推 `clock`、不发 `passage` / `state` 帧。`/api/beat` 上不会出现 0——裁判失败走 `error` 帧，不是 `done`。
+- 单飞仍按拍：已有拍在结算时同样 409。循环在客户端，服务端不持有自走回合。
+
+## 6. 示例帧
 
 ```text
 event: progress
@@ -68,5 +81,5 @@ event: state
 data: {"clock":1452,"clockText":"第 2 天 · 夜","state":{"place":"酒馆","here":["安"],"holds":[],"knows":[]}}
 
 event: done
-data: {"seq":7}
+data: {"seq":7,"outcome":"settled","stop":"addressed"}
 ```

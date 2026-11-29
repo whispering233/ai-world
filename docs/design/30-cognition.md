@@ -15,7 +15,7 @@
 
 ## 2. 单次调用
 
-每个"被叫到"的人物，每拍一次调用（聚焦模式下只有目标被叫到，见 40 §4）：
+每个"被叫到"的人物，每拍一次调用（聚焦模式与自走拍都只叫到其中一部分人，见 40 §4）：
 
 ```text
 输入 = core + drives + 相关 beliefs + 检索到的 experience + 场景 + 上拍后果
@@ -36,8 +36,11 @@ system 顺序固定：`core/voice → 输出指令 → canon → drives/beliefs/
 | :--- | :--- | :--- |
 | `inner` | 没说出口的话、忍住的反应、自我判断 | 只写 `experience`，`kind:'thought'`，`w=1`；**不进裁判、不进旁白** |
 | `outward` | 说出口的话、做出的动作 | 作为 claim 交给 referee；**为空表示这一拍没开口**，不生成 claim |
+| `to` | 这句话说给谁（在场者的显示名） | 作为 claim 的收件人；解析不到在场者就丢弃，不猜 |
 
 一次切分，不是 schema。它的价值是让**"忍住没说"**成为合法且可记录的行为。
+
+`to` 只表示“说给谁”，不表示“关于谁”；缺省 = 广播（“对在场所有人说”就是这个）。它进 claim、进 journal，是自走拍“谁被叫到”与软停判据的唯一来源——`inner` 永远不带 `to`。
 
 ## 4. 成长
 
@@ -61,6 +64,8 @@ system 顺序固定：`core/voice → 输出指令 → canon → drives/beliefs/
 - 未开闸的自我修订 **直接丢弃**，不降级成普通记忆；一次从未发生的自我修订不该在检索里占位。
 
 `drives.heat` 的调整：被满足 −0.2，被阻碍 +0.2，由 referee 的 `driveHits` 给出，角色不能自己加温。
+
+这条必须写成裁判提示里的规则，不能只出现在输出形状里：只有形状、没有判定规则时，`driveHits` 根本不会被产出，heat 冻在种子上，“越沉默越烫”就只是文档里的一句话。体检项 `driveHits/beat` 期望 0.5–2；长期为 0 先查提示，不要先调阈值。
 
 本拍新增的记忆与 `driveHits` 必须进 journal（`experience` / `driveHits` 字段）；未落 journal 的拍不推进记忆，`replayCharacters` 只读 journal。
 

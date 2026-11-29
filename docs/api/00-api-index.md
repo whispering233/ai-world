@@ -8,6 +8,7 @@
 | :--- | :--- | :--- | :--- |
 | GET | `/api/session` | 玩家投影：世界标题、时间、玩家可见状态、全部已发生的拍 | [10-api-session.md](10-api-session.md) |
 | POST | `/api/beat` | 推进一拍，SSE 流式返回进度与结果 | [20-api-beat.md](20-api-beat.md) |
+| POST | `/api/advance` | 无玩家主张的一拍（自走）；`{ignoreSoftStop}` | [20-api-beat.md](20-api-beat.md) §5 |
 | POST | `/api/reset` | 开新局；`{world}` 可指定内容包（缺省重开当前世界） | [20-api-beat.md](20-api-beat.md) §4 |
 | GET | `/api/author/session` | 作者投影：内容状态、journal、账本原始、人物、usage、体检表 | [30-api-author.md](30-api-author.md) |
 | GET | `/api/author/beat/:seq` | 作者投影：单拍详情（含最近拍 prompt 缓冲） | [30-api-author.md](30-api-author.md) |
