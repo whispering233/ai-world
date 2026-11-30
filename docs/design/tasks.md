@@ -7,14 +7,6 @@
 
 ---
 
-## 卡 3：`autoStop()` 纯函数
-
-- **目标**：一拍结束后，用结构化输入算出"要不要交还控制权"。
-- **范围**：`packages/core/src/clock.ts`（或新文件）、测试。
-- **验收**：输入 `claims / clock / place / scene / 本回合自走拍数`，返回 `{ soft?: 'addressed', hard?: 'silence' \| 'fold' }`；软停看**任一** claim 的 `to === player`（含被拒的 claim——话照说）；`silent` 优先于 `fold`；不读旁白文本、不读 passage。
-- **依据**：40 §3.1、40 §8、决策 #55。
-- **回滚**：删函数，`done.stop` 恒缺省。
-
 ## 卡 4：`POST /api/advance` + `autoAdvance.maxBeats`
 
 - **目标**：让客户端能请求"没有玩家主张的一拍"，并拿到够用的停止信息。
