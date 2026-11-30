@@ -23,7 +23,6 @@ const WORLD: World = {
     'f-early': { id: 'f-early', text: '科迪欠安两枚银元。', at: 620, supersededBy: 'f-late' },
   },
   places: { saloon: '酒馆' },
-  ambient: { weather: 'storm' },
 }
 
 const NAMES = { guest: '你', ann: '安', doc: '道森医生' }

@@ -27,8 +27,6 @@ export interface ContentPack {
     /** 地点卡：id → 空间与陈设的描述；只注入玩家当前所在的那个地点 */
     places?: Record<PlaceId, string>
   }
-  /** 一两句现场描述：拼在 sceneText 之前，进人物/裁判/旁白上下文；空串与缺失同义 */
-  scene?: string
   world: World
   characters: CharacterSeed[]
   canon: string[]
@@ -54,7 +52,6 @@ const CORE_MAX = 400
 const CANON_MAX = 60
 const CANON_TOTAL_MAX = 600
 const OPENING_MAX = 600
-const SCENE_MAX = 160
 const PREMISE_MAX = 300
 const PLACE_DESC_MAX = 200
 
@@ -202,19 +199,14 @@ export function validatePack(pack: ContentPack): string[] {
     if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) errors.push(`${ent} 的 knows 必须是字符串数组`)
   }
 
-  // 空串视为缺失：旧内容包没有这两个字段，作者把 textarea 清空也不该被拒
-  for (const [field, max] of [
-    ['opening', OPENING_MAX],
-    ['scene', SCENE_MAX],
-  ] as const) {
-    const value: unknown = pack[field]
-    if (value === undefined) continue
-    if (typeof value !== 'string') {
-      errors.push(`${field} 必须是字符串`)
-      continue
+  // 空串视为缺失：旧内容包没有这个字段，作者把 textarea 清空也不该被拒
+  const opening: unknown = pack.opening
+  if (opening !== undefined) {
+    if (typeof opening !== 'string') errors.push('opening 必须是字符串')
+    else {
+      const proseWidth = width(opening.trim())
+      if (proseWidth > OPENING_MAX) errors.push(`opening 是 ${proseWidth} 字，要求 ≤ ${OPENING_MAX}`)
     }
-    const proseWidth = width(value.trim())
-    if (proseWidth > max) errors.push(`${field} 是 ${proseWidth} 字，要求 ≤ ${max}`)
   }
 
   if (pack.canon.length === 0) errors.push('canon 为空')

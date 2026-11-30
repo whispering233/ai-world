@@ -257,7 +257,6 @@ export interface WorldView {
   ledger: LedgerSnapshotView
   facts: Record<string, FactView>
   places: Record<string, string>
-  ambient?: Record<string, string | number | boolean>
 }
 
 export interface PromptCallView {

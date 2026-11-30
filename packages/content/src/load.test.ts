@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { ContentPack } from '@ai-world/core'
-import { loadContentPack, STARTER_TOWN_PATH } from './load.ts'
+import { CONTENT_DIR, loadContentPack, STARTER_TOWN_PATH } from './load.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ai-world-content-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }))
@@ -56,5 +56,15 @@ describe('loadContentPack', () => {
     const pack = base()
     pack.world = { ...pack.world, ledger: { ...pack.world.ledger, at: { ...pack.world.ledger.at, ann: 'nowhere' } } }
     expect(() => loadContentPack(write(pack))).toThrow(/places/)
+  })
+})
+
+describe('content/ 目录', () => {
+  it('每个世界包都通过校验（迁移写错不许静默出厂）', () => {
+    const files = readdirSync(CONTENT_DIR).filter((file) => file.endsWith('.json'))
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) {
+      expect(() => loadContentPack(join(CONTENT_DIR, file)), file).not.toThrow()
+    }
   })
 })

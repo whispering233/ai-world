@@ -3,17 +3,6 @@
 > 只放**未完成**的卡片；完成的卡片直接删除，历史在 `CHANGELOG.md` 与 git 记录里。
 > 设计口径进 `docs/design/*`，下一步候选进 [backlog.md](backlog.md) §5。
 
-### T03 旧字段收口与内容迁移
-
-- **目标**：类型与内容里不再有 `scene` / `ambient`；`World` 只剩 `ledger` / `facts` / `places`；`content/` 下每个包都通过校验，且两包各有 `premise` 与逐地点描述、`canon` 不再包含可被账本推翻的状态句。
-- **改动范围**：`packages/core/src/content.ts`（删 `scene` 字段/校验/`sceneText` 引用）、`packages/core/src/world.ts`（删 `ambient`）、`packages/shared/src/dto.ts`（删 `WorldView.ambient`）、`scripts/experiment-multi-round.ts`（只删 `pack.scene` 引用，保留其硬编码描述，**不改基线**）、`content/starter-town.json`、`content/westworld.json`、`packages/core/src/view.test.ts`、`packages/content/src/{content,load}.test.ts`（新增遍历 `content/*.json` 的校验用例）；不改注入逻辑（T02 已做）、不改作者壳。
-- **依赖**：T02
-- **验收**：
-  1. `pnpm test` + `pnpm typecheck` 全绿；`content/*.json` 遍历用例对每个包 `validatePack → []`
-  2. `rg '"scene"\s*:|"ambient"\s*:' content/ packages/core packages/shared packages/server` 无命中；`starter-town` 的 `canon` 逐条核对后状态句清零（核对结果写进 commit body：移出了哪几条、各落到哪个账本字段）
-- **回滚**：`git revert <sha>`；类型与内容在同一 commit，回滚一致
-- **参考**：`docs/design/10-world-model.md §1.1`、`docs/db/schema.md §7/§8`
-
 ### T04 作者壳背景表单
 
 - **目标**：作者能在内容面板编辑 `premise` 与每个地点的描述并保存成功；超长被拒且错误指出字段；没写描述的地点有非阻断提示；改名后新文本里的旧称呼也会被提示。
