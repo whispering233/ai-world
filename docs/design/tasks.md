@@ -7,14 +7,6 @@
 
 ---
 
-## 卡 2：`BeatResult.outcome` 三分与 silent 语义
-
-- **目标**：把"这一拍没发生"拆成"世界安静了"与"调用挂了"。
-- **范围**：`packages/core/src/beat.ts`（返回值）、`packages/server/src/session.ts`（映射）、测试。
-- **验收**：`claims` 为空且**没有任何**认知失败 → `silent`；`claims` 为空且有人物调用失败 → `failed`；其余 `settled`。`silent` 不落 journal、不推 `clock`、不出 passage。
-- **依据**：40 §3.1 的"claims 为空时"表、60 §9。
-- **回滚**：删字段，调用方退回看 `journalSeq === 0`。
-
 ## 卡 3：`autoStop()` 纯函数
 
 - **目标**：一拍结束后，用结构化输入算出"要不要交还控制权"。

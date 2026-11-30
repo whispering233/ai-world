@@ -78,6 +78,13 @@ export interface BeatResult {
   characters: Map<EntId, Character>
   passage: string
   journalSeq: number
+  /**
+   * 这一拍到底怎么了（40 §3.1）：
+   * - `settled`：落账了，`journalSeq > 0`；
+   * - `silent`：被叫到的人全都成功、都没开口。世界安静了，不落 journal、不推 clock；
+   * - `failed`：裁判挂了，或有人物调用失败导致一条 claim 都没有。降级必须带走 `notes`。
+   */
+  outcome: 'settled' | 'silent' | 'failed'
   /** 本拍所有 op 都通过、真正落账的 claim id */
   committedClaims: string[]
   /** 本拍生成的动作提示；没传 suggester 或提示失败时缺省 */
@@ -212,7 +219,18 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
 
   if (claims.length === 0) {
     // 未落 journal 的拍不推进记忆：否则重启后记忆会比 journal 多一条。
-    return { world: input.world, scene: input.scene, characters: input.characters, passage: '', journalSeq: 0, committedClaims: [], notes: [...degraded, '没有主张，本拍未发生'] }
+    // 全都成功但都没开口 = 世界安静了（silent）；只要有人物调用失败，就是降级（failed），不能混为一谈。
+    const failed = degraded.some((n) => n.startsWith('认知失败'))
+    return {
+      world: input.world,
+      scene: input.scene,
+      characters: input.characters,
+      passage: '',
+      journalSeq: 0,
+      outcome: failed ? 'failed' : 'silent',
+      committedClaims: [],
+      notes: [...degraded, failed ? '被叫到的人都失败了，本拍没有发生' : '没有主张，本拍未发生'],
+    }
   }
 
   let out: RefereeOutput
@@ -233,6 +251,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
       characters: input.characters,
       passage: '',
       journalSeq: 0,
+      outcome: 'failed',
       committedClaims: [],
       notes: [...degraded, `裁决失败（本拍无进展）：${(error as Error).message}`],
     }
@@ -373,6 +392,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     characters,
     passage,
     journalSeq: entry.seq,
+    outcome: 'settled',
     committedClaims: applied.filter((a) => a.committed).map((a) => a.claimId),
     ...(hints === undefined ? {} : { hints }),
     notes: [...degraded, ...notes, ...narrationNotes, ...projectionNotes],

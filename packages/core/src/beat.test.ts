@@ -224,6 +224,16 @@ describe('runBeat：claim 的收件人（决策 #56）', () => {
     expect(seen.find((c) => c.actor === 'ann')?.to).toBeUndefined()
   })
 
+  it('落账的一拍是 settled', async () => {
+    const store = tmpStore()
+    const input = named(base(store, []))
+    input.playerClaim = '我把银元放下'
+    const r = await runBeat(input)
+
+    expect(r.outcome).toBe('settled')
+    expect(r.journalSeq).toBeGreaterThan(0)
+  })
+
   it('同名歧义：丢 to，不猜', async () => {
     const store = tmpStore()
     const input = named(base(store, []))
@@ -292,7 +302,37 @@ describe('runBeat：没开口不成 claim', () => {
 
     expect(called).toBe(0)
     expect(r.journalSeq).toBe(0)
+    expect(r.outcome).toBe('silent')
     expect(r.notes).toContain('没有主张，本拍未发生')
+  })
+
+  it('被叫到的人全部调用失败：是 failed，不是“没人开口”', async () => {
+    const store = tmpStore()
+    const input = base(store, [])
+    input.deps.cognition = {
+      think: () => Promise.reject(new Error('ETIMEDOUT')),
+    }
+    const r = await runBeat(input)
+
+    expect(r.journalSeq).toBe(0)
+    expect(r.outcome).toBe('failed')
+    expect(r.notes.some((n) => n.includes('认知失败'))).toBe(true)
+    expect(r.notes).toContain('被叫到的人都失败了，本拍没有发生')
+    expect(store.readJournal()).toHaveLength(0)
+  })
+
+  it('有人失败、有人沉默：同样是 failed', async () => {
+    const store = tmpStore()
+    const input = base(store, [])
+    input.deps.cognition = {
+      think: (req: { character: { id: string } }) =>
+        req.character.id === 'ann'
+          ? Promise.reject(new Error('ETIMEDOUT'))
+          : Promise.resolve({ output: { inner: '', outward: '  ' }, experience: [] }),
+    }
+    const r = await runBeat(input)
+
+    expect(r.outcome).toBe('failed')
   })
 })
 
@@ -465,6 +505,7 @@ describe('runBeat：裁判降级', () => {
     const r = await runBeat({ ...input, deps: { ...input.deps, referee } })
     expect(r.world).toEqual(input.world)
     expect(r.journalSeq).toBe(0)
+    expect(r.outcome).toBe('failed')
     expect(r.notes.some((n) => n.includes('裁决失败'))).toBe(true)
     expect(store.readJournal()).toHaveLength(0)
   })
@@ -1001,6 +1042,7 @@ describe('runBeat：未落 journal 不推进记忆', () => {
     const r = await runBeat({ ...input, deps: { ...input.deps, referee } })
 
     expect(r.journalSeq).toBe(0)
+    expect(r.outcome).toBe('failed')
     expect(r.characters).toBe(input.characters)
     expect(replayCharacters(store.readJournal(), input.characters)).toEqual(r.characters)
   })

@@ -362,8 +362,11 @@ export function createSession(opts: SessionOptions): Session {
           store,
         },
       })
-      // journalSeq === 0 = 这一拍没有发生（裁决失败）：世界不动，只有注记
-      if (res.journalSeq === 0) {
+      // 没有落账 = 这一拍没有发生：世界不动，只有注记。
+      // `silent`（世界安静了）与 `failed`（调用挂了）在 `/api/beat` 上同样是错误：
+      // 这条路由带着玩家主张，claims 不可能为空，所以只剩降级一种可能。
+      // `/api/advance` 会把 `silent` 当正常硬停（api/20 §5）。
+      if (res.outcome !== 'settled') {
         const head = deadline.aborted && !clientSignal.aborted ? `本拍超过 ${Math.ceil((opts.timeoutMs ?? BEAT_TIMEOUT_MS) / 1000)} 秒未结算` : ''
         throw coded(
           'E_MODEL_CALL',
