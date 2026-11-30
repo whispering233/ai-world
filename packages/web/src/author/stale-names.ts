@@ -9,7 +9,7 @@
 export interface NamePack {
   title?: string
   opening?: string
-  scene?: string
+  background?: { premise?: string; places?: Record<string, string> }
   canon?: string[]
   characters?: NamePackCharacter[]
   world?: { places?: Record<string, string> }
@@ -79,7 +79,10 @@ function bodyTexts(pack: NamePack): { label: string; text: string }[] {
   const texts: { label: string; text: string }[] = []
   if (pack.title !== undefined) texts.push({ label: 'title', text: pack.title })
   if (pack.opening !== undefined) texts.push({ label: 'opening', text: pack.opening })
-  if (pack.scene !== undefined) texts.push({ label: 'scene', text: pack.scene })
+  if (pack.background?.premise !== undefined) texts.push({ label: 'background.premise', text: pack.background.premise })
+  for (const [id, desc] of Object.entries(pack.background?.places ?? {})) {
+    texts.push({ label: `地点 ${id} 的描述`, text: desc })
+  }
   for (const [index, line] of (pack.canon ?? []).entries()) {
     texts.push({ label: `canon 第 ${index + 1} 条`, text: line })
   }

@@ -9,7 +9,7 @@ import type { NamePack } from './stale-names.ts'
 const base = (overrides: NamePack = {}): NamePack => ({
   title: '雨夜酒馆',
   opening: '雨从屋檐上垂下来。',
-  scene: '雨夜的酒馆。',
+  background: { premise: '禁酒令时期的西部小镇。', places: { saloon: '吧台在左手边。' } },
   canon: ['雨一直下。'],
   characters: [
     { id: 'ann', core: '她擦杯子，不抬头。', voice: '短句，不解释。', beliefs: { b1: '柜台是她的地盘。' }, drives: [{ id: 'tend-bar', text: '把杯子收走。' }] },
@@ -65,12 +65,12 @@ describe('staleDisplayNames', () => {
   it('“安妮和安”这种旧名与新名并存：仍报，并删掉新名后认得出旧名', () => {
     const before = base()
     const after = base({
-      scene: '安妮和安都在酒馆。',
+      background: { premise: '安妮和安都在酒馆。', places: {} },
       names: { player: '你', ann: '安妮', counter: '柜台' },
     })
 
     expect(staleDisplayNames(before, after)).toEqual([
-      { kind: 'name', id: 'ann', from: '安', to: '安妮', fields: ['scene'] },
+      { kind: 'name', id: 'ann', from: '安', to: '安妮', fields: ['background.premise'] },
     ])
   })
 
@@ -93,7 +93,7 @@ describe('staleDisplayNames', () => {
     })
 
     expect(staleDisplayNames(before, after)).toEqual([
-      { kind: 'place', id: 'saloon', from: '酒馆', to: '酒馆后巷', fields: ['title', 'scene', 'canon 第 1 条'] },
+      { kind: 'place', id: 'saloon', from: '酒馆', to: '酒馆后巷', fields: ['title', 'canon 第 1 条'] },
       { kind: 'item', id: 'whiskey', from: '威士忌', to: '威士忌酒', fields: ['canon 第 1 条'] },
     ])
   })
@@ -115,6 +115,20 @@ describe('staleDisplayNames', () => {
 
     expect(staleDisplayNames(before, after)).toEqual([
       { kind: 'name', id: 'ann', from: '安', to: '安妮', fields: ['ann 的 voice', 'ann 的信念 b1', 'ann 的 tend-bar'] },
+    ])
+  })
+})
+describe('staleDisplayNames：背景段', () => {
+  it('旧地名出现在 premise 与地点描述里：两处都报，并带字段标签', () => {
+    const before = base({ title: '雨夜', world: { places: { saloon: '酒馆', street: '街道' } } })
+    const after = base({
+      title: '雨夜',
+      world: { places: { saloon: '客栈', street: '街道' } },
+      background: { premise: '酒馆是镇上唯一还亮着灯的地方。', places: { saloon: '酒馆的门朝南。' } },
+    })
+
+    expect(staleDisplayNames(before, after)).toEqual([
+      { kind: 'place', id: 'saloon', from: '酒馆', to: '客栈', fields: ['background.premise', '地点 saloon 的描述'] },
     ])
   })
 })

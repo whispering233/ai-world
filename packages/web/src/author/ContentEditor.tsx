@@ -32,10 +32,17 @@ interface EditableCharacter {
 }
 
 /**
- * `world` 里只有 `places` 会动（id → 人读的名字）；`ledger`/`facts`/`ambient` 与以后加的键
+ * `world` 里只有 `places` 会动（id → 人读的名字）；`ledger`/`facts` 与以后加的键
  * 一律靠展开原样带回，不在这里声明。
  */
 export interface EditableWorld {
+  places?: Record<string, string>
+  [key: string]: unknown
+}
+
+/** 作者层背景：世界基底 + 地点卡。只影响 prompt，不进账本。 */
+interface EditableBackground {
+  premise?: string
   places?: Record<string, string>
   [key: string]: unknown
 }
@@ -47,7 +54,7 @@ export interface EditableWorld {
 export interface EditablePack {
   title: string
   opening?: string
-  scene?: string
+  background?: EditableBackground
   world: EditableWorld
   characters: EditableCharacter[]
   canon: string[]
@@ -108,6 +115,10 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
   const staleFields = staleDisplayNames(initial, pack).flatMap((entry) =>
     entry.fields.map((field) => `${entry.from} → ${entry.to}：${field}`),
   )
+  // 没写描述的地点不是错，但换到那里就是一片空白：提示不阻断保存
+  const missingPlaces = Object.keys(pack.world?.places ?? {}).filter(
+    (id) => (pack.background?.places?.[id] ?? '').trim() === '',
+  )
 
   function updateCharacter(index: number, patch: Partial<EditableCharacter>): void {
     if (pack === null) return
@@ -125,6 +136,21 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
   function updatePlace(id: string, name: string): void {
     if (pack === null) return
     setPack({ ...pack, world: { ...pack.world, places: { ...(pack.world.places ?? {}), [id]: name } } })
+  }
+
+  // 展开旧的 background 再合并：作者壳还不认识的键（以后的字段）不能因为一次保存被静默删掉
+  function updatePremise(value: string): void {
+    if (pack === null) return
+    setPack({ ...pack, background: { ...(pack.background ?? {}), premise: value } })
+  }
+
+  function updatePlaceDesc(id: string, desc: string): void {
+    if (pack === null) return
+    const background = pack.background ?? {}
+    setPack({
+      ...pack,
+      background: { ...background, places: { ...(background.places ?? {}), [id]: desc } },
+    })
   }
 
   function updateName(id: string, name: string): void {
@@ -174,12 +200,12 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
               onChange={(event) => setPack({ ...pack, opening: event.target.value })}
             />
           </LabeledField>
-          <LabeledField label="scene（现场一句话，≤160 字）" htmlFor="pack-scene">
+          <LabeledField label="premise（世界基底：时代 / 地域 / 一条硬设定，≤300 字）" htmlFor="pack-premise">
             <Input.TextArea
-              id="pack-scene"
-              rows={2}
-              value={pack.scene ?? ''}
-              onChange={(event) => setPack({ ...pack, scene: event.target.value })}
+              id="pack-premise"
+              rows={4}
+              value={pack.background?.premise ?? ''}
+              onChange={(event) => updatePremise(event.target.value)}
             />
           </LabeledField>
         </section>
@@ -204,14 +230,35 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
           )}
           <div className="flex flex-col gap-2">
             <h4 className="meta-line">places</h4>
+            <p className="meta-line">地点描述只写空间与陈设：开 / 锁 / 数量 / 谁在场都由账本表达，写进描述会与账本冲突。</p>
+            {missingPlaces.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title={`还有 ${missingPlaces.length} 个地点没有描述`}
+                description={missingPlaces.join('、')}
+              />
+            )}
             {Object.entries(pack.world?.places ?? {}).map(([id, name]) => (
-              <LabeledField key={id} label={id}>
-                <Input
-                  value={name}
-                  aria-label={`地点 ${id} 的显示名`}
-                  onChange={(event) => updatePlace(id, event.target.value)}
-                />
-              </LabeledField>
+              <div key={id} className="flex flex-col gap-2">
+                <LabeledField label={`${id} 的显示名`} htmlFor={`place-${id}`}>
+                  <Input
+                    id={`place-${id}`}
+                    value={name}
+                    aria-label={`地点 ${id} 的显示名`}
+                    onChange={(event) => updatePlace(id, event.target.value)}
+                  />
+                </LabeledField>
+                <LabeledField label={`${id} 的描述（≤200 字）`} htmlFor={`place-desc-${id}`}>
+                  <Input.TextArea
+                    id={`place-desc-${id}`}
+                    rows={3}
+                    value={pack.background?.places?.[id] ?? ''}
+                    aria-label={`地点 ${id} 的描述`}
+                    onChange={(event) => updatePlaceDesc(id, event.target.value)}
+                  />
+                </LabeledField>
+              </div>
             ))}
           </div>
           <div className="flex flex-col gap-2">
