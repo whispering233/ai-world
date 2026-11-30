@@ -96,6 +96,8 @@ export interface BeatResult {
    * - `failed`：裁判挂了，或有人物调用失败导致一条 claim 都没有。降级必须带走 `notes`。
    */
   outcome: 'settled' | 'silent' | 'failed'
+  /** 本拍被叫到的人（含玩家；决策 #54 的自走拍 k=2 靠它验证） */
+  called: EntId[]
   /** 本拍所有 op 都通过、真正落账的 claim id */
   committedClaims: string[]
   /** 本拍生成的动作提示；没传 suggester 或提示失败时缺省 */
@@ -253,6 +255,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
       passage: '',
       journalSeq: 0,
       outcome: failed ? 'failed' : 'silent',
+      called: [...called],
       committedClaims: [],
       notes: [...degraded, failed ? '被叫到的人都失败了，本拍没有发生' : '没有主张，本拍未发生'],
     }
@@ -277,6 +280,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
       passage: '',
       journalSeq: 0,
       outcome: 'failed',
+      called: [...called],
       committedClaims: [],
       notes: [...degraded, `裁决失败（本拍无进展）：${(error as Error).message}`],
     }
@@ -440,6 +444,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     passage,
     journalSeq: entry.seq,
     outcome: 'settled',
+    called: [...called],
     ...(stopOrUndefined === undefined ? {} : { stop: stopOrUndefined }),
     committedClaims: applied.filter((a) => a.committed).map((a) => a.claimId),
     ...(hints === undefined ? {} : { hints }),

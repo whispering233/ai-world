@@ -51,6 +51,8 @@ interface BeatMetrics {
   beat: number
   /** true = 这一拍是自走拍（没有玩家主张） */
   auto?: boolean
+  /** 本拍被叫到的人数（含玩家）：自走拍应该 ≤3（玩家 + k=2） */
+  called: number
   clockBefore: number
   clockAfter: number
   wallMs: number
@@ -441,6 +443,7 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
       arm,
       beat: beatIndex,
       auto: true,
+      called: r.called.length,
       clockBefore,
       clockAfter: r.world.ledger.clock,
       wallMs,
@@ -532,6 +535,7 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
     const m: BeatMetrics = {
       arm,
       beat: beatIndex,
+      called: r.called.length,
       clockBefore,
       clockAfter: res.world.ledger.clock,
       wallMs,
