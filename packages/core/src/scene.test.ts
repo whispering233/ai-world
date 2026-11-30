@@ -25,6 +25,17 @@ describe('openScene', () => {
 })
 
 describe('appendBeat：只追加', () => {
+  it('sincePlayer 每拍 +1，玩家开口的那一拍归零', () => {
+    const s = scene()
+    const one = appendBeat(s, { clock: 101, tokens: 1, texts: {}, signed: false })
+    const two = appendBeat(one, { clock: 102, tokens: 1, texts: {}, signed: false })
+    expect(s.sincePlayer).toBe(0)
+    expect(one.sincePlayer).toBe(1)
+    expect(two.sincePlayer).toBe(2)
+
+    const back = appendBeat(two, { clock: 103, tokens: 1, texts: {}, signed: false, playerSpoke: true })
+    expect(back.sincePlayer).toBe(0)
+  })
   it('追加到参与者上下文，且不改原对象', () => {
     const s = scene()
     const next = appendBeat(s, { clock: 101, tokens: 500, texts: { ann: '门开了', bob: '他推门进来' }, signed: false })

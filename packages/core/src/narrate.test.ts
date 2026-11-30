@@ -94,3 +94,28 @@ describe('渲染提示词：已落账 / 未成立', () => {
     expect(system).toContain('不要一个动作一段')
   })
 })
+
+describe('渲染提示词：连续段落（决策 #57）', () => {
+  it('玩家那一拍（sincePlayer 0）不加连续段落提示', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate({ ...input(), sincePlayer: 0 })
+    expect(seen[0]?.messages[0]?.content ?? '').not.toContain('段')
+  })
+
+  it('自走拍带上“第 N 段”，并说明不重描现场、不收尾', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate({ ...input(), sincePlayer: 2 })
+    const user = seen[0]?.messages[0]?.content ?? ''
+    expect(user).toContain('第 2 段')
+    expect(user).toContain('不重新描写现场')
+    expect(user).toContain('不收尾')
+  })
+
+  it('system 里写着连续段落规则', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate(input())
+    const system = seen[0]?.system ?? ''
+    expect(system).toContain('连续段落')
+    expect(system).toContain('不要收尾')
+  })
+})

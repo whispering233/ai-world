@@ -24,6 +24,11 @@ export interface NarrationInput {
   /** 场景装配好的现场文本 */
   sceneText: string
   events: NarrationEvent[]
+  /**
+   * 玩家上一次开口之后的第几段（玩家那一拍为 0）。
+   * 自走序列里旁白只写这一拍的增量：不重描现场、不收尾（决策 #57）。
+   */
+  sincePlayer?: number
 }
 
 export interface Narrator {
@@ -67,7 +72,8 @@ const NARRATOR_SYSTEM = `你是这个世界的叙述者。你把裁判已经判�
 4. 只输出散文本身，不要标题、不要 JSON、不要解释。
 5. 一拍的独立人物段落最多两段；其余已落账的动作并进背景，不要一人一段。
 6. 每个 [已落账] 的动作都必须在正文里至少出现一次，哪怕只是一句背景。
-7. 按给出的顺序写，不要逐条复述：不要一个动作一段。`
+7. 按给出的顺序写，不要逐条复述：不要一个动作一段。
+8. 连续段落：如果这一拍不是玩家刚开口的那一拍（提示会说明是第几段），只写这一拍新增的变化——不要重新描写现场、不要总结全局、不要收尾。你也不知道后面还有没有一段，所以不要写“这一夜就这样过去了”这类收束句。`
 
 /** 落账标记：缺省不标，免得把已落账的动作说成未成立。 */
 function tag(e: NarrationEvent): string {
@@ -78,7 +84,12 @@ function tag(e: NarrationEvent): string {
 function buildPrompt(input: NarrationInput): string {
   const elapsed = input.clockAfter - input.clockBefore
   const events = input.events.map((e) => `- ${tag(e)}${e.name ?? e.actor}：${e.text} → ${e.outcome}`).join('\n')
-  return `现场：\n${input.sceneText}\n\n这一拍过去的时间：${elapsed} 分钟（换算成相对说法，不要写出数字时刻）\n\n这一拍的结果：\n${events}`
+  const since = input.sincePlayer ?? 0
+  const continuity =
+    since === 0
+      ? ''
+      : `\n这是你上一次落笔之后玩家没有开口的第 ${since} 段：只写这一拍新增的变化，不重新描写现场，也不收尾。`
+  return `现场：\n${input.sceneText}\n\n这一拍过去的时间：${elapsed} 分钟（换算成相对说法，不要写出数字时刻）\n\n这一拍的结果：\n${events}${continuity}`
 }
 
 export function createNarrator(llm: Llm): Narrator {

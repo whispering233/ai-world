@@ -322,6 +322,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     tokens: Math.max(0, ...input.scene.participants.map(contextTokens)),
     texts,
     signed,
+    playerSpoke: input.playerClaim !== undefined,
   })
   // 停止判据必须在旁白之前算出（40 §3.1）：提示只在交还控制权的那一拍跑，
   // 而它的输入只有 claims 与本拍已落定的 clock/place，不靠旁白文本。
@@ -340,7 +341,13 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
   let narrationFailed = false
   const narrationNotes: string[] = []
   try {
-    const narration = await deps.narrator.narrate({ clockBefore: clock, clockAfter, sceneText: input.sceneText, events: narratorEvents })
+    const narration = await deps.narrator.narrate({
+      clockBefore: clock,
+      clockAfter,
+      sceneText: input.sceneText,
+      events: narratorEvents,
+      sincePlayer: scene.sincePlayer,
+    })
     passage = narration.text
     // 空文本和抛错同样是“没有旁白”：不能把空 passage 当成正常结果落盘。
     if (passage.trim() === '') throw new Error('旁白为空')
