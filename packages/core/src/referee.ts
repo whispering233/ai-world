@@ -57,7 +57,7 @@ export interface RefereeInput {
   claims: readonly Claim[]
   /** 场景装配好的现场文本（由调度层拼），裁判不自己检索 */
   context: string
-  /** 世界设定：与本拍相关的固定事实，判定时不得与之矛盾 */
+  /** 静态判定规则（作者层）：判定时不得与之矛盾；现场散文不在这里 */
   canon?: readonly string[]
 }
 

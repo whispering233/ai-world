@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 ### Highlights
+- 世界开始有背景：世界基底与每个地点的描述会按你所在的地点进入人物与旁白的上下文；裁判仍然只看账本与规则。
 - 世界不再等着你开口：你的一句话只是一条主张，之后在场人物会自己接着说下去，直到把话交回给你、场景折了，或者走满播放上限。
 - 一次发言就是一拍，不再有“同一拍里来回好几轮”的隐藏链路；回放、审计、停止判据各自只有一个出口。
 
@@ -59,7 +60,7 @@
 - 玩家没给 `to` 时，服务端按本场人物的显示名/别名在正文里唯一匹配自动聚焦；显式 `to` 优先，无效显式不回退；单字名可能误命中。
 - 目标区增加“自动 / 所有人”两态：显式“所有人”发 `all:true`，不再被自动聚焦覆盖；API 拒绝 `all:true` 与非空 `to` 同时出现。
 - 多世界：`content/` 下每个 `.json` 都是一个可开的世界；`GET /api/session.worlds` 下发列表（可选字段），`POST /api/reset {world}` 切包并换到 `data/<world>/`，未知 world 返回 `E_UNKNOWN_WORLD`；“新的一局”弹窗里选包。
-- `content/westworld.json`（甜水镇）：3 地点 / 6 人物 / 4 陈设 / 5 物品，以《西部世界》为参照；20 拍实跑见 [docs/research/westworld-run-20.md](docs/research/westworld-run-20.md)。
+- `content/westworld.json`（甜水镇）：3 地点 / 6 人物 / 4 陈设 / 5 物品，以《西部世界》为参照；20 拍实跑的结论并入 `docs/design/backlog.md` 的指标表。
 - 试玩器 `--auto` 按世界分表（`starter-town` / `westworld`），未知世界直接报错。
 
 ### Changed

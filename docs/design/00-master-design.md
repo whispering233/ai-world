@@ -22,6 +22,7 @@
 文本层  passage            自由散文，渲染器写，永不进账本
 事实层  facts (+ knows)    只增不改，唯一写者为 referee
 账本层  ledger             5 类字段 / 7 个 op，唯一写者为 referee
+背景层  background         作者写死的世界基底 + 地点卡；只读，只进 prompt
 人物层  core(只读) / drives / beliefs / experience(含 self)
 调度层  clock(分钟) / journal(append-only)
 ```

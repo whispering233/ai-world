@@ -135,13 +135,13 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
 
   function updatePlace(id: string, name: string): void {
     if (pack === null) return
-    setPack({ ...pack, world: { ...pack.world, places: { ...(pack.world.places ?? {}), [id]: name } } })
+    setPack({ ...pack, world: { ...pack.world, places: { ...pack.world.places, [id]: name } } })
   }
 
   // 展开旧的 background 再合并：作者壳还不认识的键（以后的字段）不能因为一次保存被静默删掉
   function updatePremise(value: string): void {
     if (pack === null) return
-    setPack({ ...pack, background: { ...(pack.background ?? {}), premise: value } })
+    setPack({ ...pack, background: { ...pack.background, premise: value } })
   }
 
   function updatePlaceDesc(id: string, desc: string): void {
@@ -149,18 +149,18 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
     const background = pack.background ?? {}
     setPack({
       ...pack,
-      background: { ...background, places: { ...(background.places ?? {}), [id]: desc } },
+      background: { ...background, places: { ...background.places, [id]: desc } },
     })
   }
 
   function updateName(id: string, name: string): void {
     if (pack === null) return
-    setPack({ ...pack, names: { ...(pack.names ?? {}), [id]: name } })
+    setPack({ ...pack, names: { ...pack.names, [id]: name } })
   }
 
   function updateItem(id: string, name: string): void {
     if (pack === null) return
-    setPack({ ...pack, items: { ...(pack.items ?? {}), [id]: name } })
+    setPack({ ...pack, items: { ...pack.items, [id]: name } })
   }
 
   function updateCanon(index: number, line: string): void {
@@ -211,7 +211,7 @@ export function ContentEditor({ onSaved }: ContentEditorProps) {
         </section>
 
         <section className="mb-8 flex flex-col gap-3">
-          <h3 className="meta-line">地点、实体与物品显示名</h3>
+          <h3 className="meta-line">地点（显示名 + 描述）、实体与物品显示名</h3>
           {staleFields.length > 0 && (
             <Alert
               type="warning"

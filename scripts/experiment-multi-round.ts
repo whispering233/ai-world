@@ -183,7 +183,8 @@ function describeScene(world: World): string {
     .map(([ent]) => ent)
   const lit = world.ledger.phys['lamp']?.['lit'] === true ? '灯还亮着' : '灯已经灭了'
   const line = `酒馆里：${present.map((ent) => pack.names[ent] ?? ent).join('、')}。${lit}。外面的雨没停。`
-  // 与 packages/server/src/session.ts 的 sceneText 同序：先现场，再地点与在场
+  // 驱动脚本自带的 starter-town 现场（不是 sceneText）：换地点后仍写“酒馆”，
+  // 所以背景注入的定量对比要先把它换成共享的 sceneText（backlog §1）。
   return line
 }
 

@@ -1,5 +1,5 @@
 /**
- * 内容包：一次开局的全部作者层数据（人物 core、账本初值、canon）。
+ * 内容包：一次开局的全部作者层数据（人物 core、账本初值、canon 规则、background 背景）。
  *
  * 只做静态校验，不写账本、不调模型。玩家是半 actor（见 30-cognition §7），
  * 因此不要求出现在 characters 里，只要求有一个位置。
@@ -61,6 +61,42 @@ function width(text: string): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** 背景段只校验形状、键归属与字数：只影响 prompt，不进账本。 */
+function validateBackground(background: Record<string, unknown>, places: unknown): string[] {
+  const errors: string[] = []
+  const premise = background['premise']
+  if (premise !== undefined) {
+    if (typeof premise === 'string') {
+      const premiseWidth = width(premise.trim())
+      if (premiseWidth > PREMISE_MAX) {
+        errors.push(`background.premise 是 ${premiseWidth} 字，要求 ≤ ${PREMISE_MAX}`)
+      }
+    } else {
+      errors.push('background.premise 必须是字符串')
+    }
+  }
+  const placeDescs = background['places']
+  if (placeDescs !== undefined) {
+    if (isRecord(placeDescs)) {
+      for (const [place, desc] of Object.entries(placeDescs)) {
+        // 孤儿描述永远渲染不出来：键不在白名单就当场拒，不让它静默躺着
+        if (isRecord(places) && !(place in places)) errors.push(`背景里的地点 ${place} 不在 places 里`)
+        if (typeof desc !== 'string') {
+          errors.push(`background.places.${place} 必须是字符串`)
+          continue
+        }
+        const descWidth = width(desc.trim())
+        if (descWidth > PLACE_DESC_MAX) {
+          errors.push(`background.places.${place} 是 ${descWidth} 字，要求 ≤ ${PLACE_DESC_MAX}`)
+        }
+      }
+    } else {
+      errors.push('background.places 必须是对象')
+    }
+  }
+  return errors
 }
 
 /** 返回错误列表，空数组 = 通过；各条检查互不短路，一次报全。 */
@@ -139,39 +175,8 @@ export function validatePack(pack: ContentPack): string[] {
   // 空串与缺失同义：旧包没有这个字段，作者把输入框清空也不该被拒。
   const background: unknown = pack.background
   if (background !== undefined) {
-    if (!isRecord(background)) errors.push('background 必须是对象')
-    else {
-      const premise = background['premise']
-      if (premise !== undefined) {
-        if (typeof premise !== 'string') errors.push('background.premise 必须是字符串')
-        else {
-          const premiseWidth = width(premise.trim())
-          if (premiseWidth > PREMISE_MAX) {
-            errors.push(`background.premise 是 ${premiseWidth} 字，要求 ≤ ${PREMISE_MAX}`)
-          }
-        }
-      }
-      const backgrounds = background['places']
-      if (backgrounds !== undefined) {
-        if (!isRecord(backgrounds)) errors.push('background.places 必须是对象')
-        else {
-          for (const [place, desc] of Object.entries(backgrounds)) {
-            // 孤儿描述永远渲染不出来：键不在白名单就当场拒，不让它静默躺着
-            if (isRecord(pack.world.places) && !(place in pack.world.places)) {
-              errors.push(`背景里的地点 ${place} 不在 places 里`)
-            }
-            if (typeof desc !== 'string') {
-              errors.push(`background.places.${place} 必须是字符串`)
-              continue
-            }
-            const descWidth = width(desc.trim())
-            if (descWidth > PLACE_DESC_MAX) {
-              errors.push(`background.places.${place} 是 ${descWidth} 字，要求 ≤ ${PLACE_DESC_MAX}`)
-            }
-          }
-        }
-      }
-    }
+    if (isRecord(background)) errors.push(...validateBackground(background, pack.world.places))
+    else errors.push('background 必须是对象')
   }
   for (const [ent, bag] of Object.entries(ledger.holds)) {
     if (!(ent in at)) errors.push(`holds 里的实体 ${ent} 不在 ledger.at 里`)
@@ -202,10 +207,11 @@ export function validatePack(pack: ContentPack): string[] {
   // 空串视为缺失：旧内容包没有这个字段，作者把 textarea 清空也不该被拒
   const opening: unknown = pack.opening
   if (opening !== undefined) {
-    if (typeof opening !== 'string') errors.push('opening 必须是字符串')
-    else {
+    if (typeof opening === 'string') {
       const proseWidth = width(opening.trim())
       if (proseWidth > OPENING_MAX) errors.push(`opening 是 ${proseWidth} 字，要求 ≤ ${OPENING_MAX}`)
+    } else {
+      errors.push('opening 必须是字符串')
     }
   }
 
