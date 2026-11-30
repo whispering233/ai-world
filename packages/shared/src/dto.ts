@@ -71,6 +71,11 @@ export interface SessionView {
    * 可选是硬约束：`core/view.ts` 的 `playerView()` 是纯函数投影，必选会迫使它去读 `content/`。
    */
   worlds?: WorldOptionView[]
+  /**
+   * 客户端自走回合的播放上限（40 §8）：来自 `config/models.json` 的 `autoAdvance`，不是世界状态。
+   * 可选与 `worlds` 同理：`playerView()` 是纯函数投影，必选会迫使它去读配置。
+   */
+  autoAdvance?: { maxBeats: number }
 }
 
 /* ── SSE 帧 ───────────────────────────────────────────── */
@@ -92,7 +97,21 @@ export interface StateFrame {
 }
 
 export interface DoneFrame {
+  /** 本拍 journal 序号；`outcome: 'silent'` 时为 0（这一拍没有发生） */
   seq: number
+  /** `settled` = 已落账；`silent` = 无人开口（正常硬停）；`failed` 走 error 帧，不会出现在这里 */
+  outcome: 'settled' | 'silent'
+  /** 本拍之后该不该交还控制权；缺省表示可以继续（`maxBeats` 由客户端数） */
+  stop?: StopView
+}
+
+/**
+ * 停止信号（决策 #55）：软停可被“继续”关闭，硬停不能。
+ * 三层里的第三层 `maxBeats` 是客户端播放上限，不在线上格式里。
+ */
+export interface StopView {
+  soft?: 'addressed'
+  hard?: 'silence' | 'fold'
 }
 
 export interface ErrorFrame {

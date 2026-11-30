@@ -7,14 +7,6 @@
 
 ---
 
-## 卡 4：`POST /api/advance` + `autoAdvance.maxBeats`
-
-- **目标**：让客户端能请求"没有玩家主张的一拍"，并拿到够用的停止信息。
-- **范围**：`packages/server/src/routes/beat.ts`（新路由或同文件）、`session.ts`、`packages/core/src/config.ts`、`packages/shared/src/dto.ts`、api 测试。
-- **验收**：`{}` 推进一拍；`ignoreSoftStop:true` 时软停不作为 `done.stop`；silent 时 `done = {seq:0, outcome:'silent', stop:'silence'}` 且无 `passage`/`state` 帧；failed 走 `error` 帧；单飞仍按拍返 409；`GET /api/session` 带 `autoAdvance.maxBeats`（缺省 3、clamp `[1,12]`、写坏抛错）。
-- **依据**：api/20 §5、api/10 §2、config §1、60 §3.1。
-- **回滚**：删路由与配置字段。
-
 ## 卡 5：客户端自走循环
 
 - **目标**：提交一句话之后，世界按拍自己往前走，直到该交还控制权。

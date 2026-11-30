@@ -54,7 +54,7 @@ if (active === undefined) {
   throw new Error(`AI_WORLD=${world} 不在内容包里；可用：${worlds.map((w) => w.id).join('、')}`)
 }
 const { pack } = loadContentPack(active.contentPath)
-const session = createSession({ worlds, world: active.id, pack, llm })
+const session = createSession({ worlds, world: active.id, pack, llm, maxBeats: cfg.autoAdvance.maxBeats })
 
 const api = new Hono()
 api.route('/', readRoutes(session))
@@ -70,7 +70,7 @@ app.get('*', serveWeb)
 // 调错模型要当场可见，不能等到第一拍失败
 const beats = session.view().beats.length
 console.log(
-  `ai-world http://${HOST}:${PORT} | ${pack.title} | 已有 ${beats} 拍 | ` +
+  `ai-world http://${HOST}:${PORT} | ${pack.title} | 已有 ${beats} 拍 | 自走上限 ${cfg.autoAdvance.maxBeats} 拍 | ` +
     `cognition=${cfg.models.cognition} referee=${cfg.models.referee} narration=${cfg.models.narration} suggest=${cfg.models.suggest}`,
 )
 serve({ fetch: app.fetch, hostname: HOST, port: PORT })

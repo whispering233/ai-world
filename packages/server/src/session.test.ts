@@ -166,7 +166,7 @@ describe('createSession', () => {
     expect(res.seq).toBe(1)
     expect(session.view().beats).toHaveLength(before.beats.length + 1)
     expect(res.view.clock).toBe(3)
-    expect(res.beat.passage).toBe(narration)
+    expect(res.beat?.passage).toBe(narration)
 
     const store = openStore(dir)
     const journal = store.readJournal()
@@ -355,8 +355,8 @@ describe('createSession', () => {
       stubLlm({ narration: async () => ({ text: '', toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/narration' }) }),
     )
     const res = await session.beat('我推门进去。', new AbortController().signal, noProgress)
-    expect(res.beat.fallback).toBe(true)
-    expect(res.beat.passage).toContain('这一拍的叙述没有生成')
+    expect(res.beat?.fallback).toBe(true)
+    expect(res.beat?.passage).toContain('这一拍的叙述没有生成')
   })
 
   it('动作提示：passage 帧与 view() 的 beat 都带 hints，passage.jsonl 也落盘', async () => {
@@ -365,7 +365,7 @@ describe('createSession', () => {
     const res = await session.beat('我把两枚银元塞进安手里。', new AbortController().signal, noProgress)
 
     // res.beat 就是 SSE 的 passage 帧数据
-    expect(res.beat.hints).toEqual(hints)
+    expect(res.beat?.hints).toEqual(hints)
     expect(session.view().beats.at(-1)?.hints).toEqual(hints)
     expect(openStore(dir).readPassage()[0]?.hints).toEqual(hints)
     expect(session.authorBeat(res.seq)?.passage?.hints).toEqual(hints)
@@ -379,7 +379,7 @@ describe('createSession', () => {
     )
     const res = await session.beat('我推门进去。', new AbortController().signal, noProgress)
 
-    expect(res.beat.passage).toBe(narration)
+    expect(res.beat?.passage).toBe(narration)
     expect(res.beat).not.toHaveProperty('hints')
     expect(session.authorBeat(res.seq)?.notes.some((n) => n.includes('动作提示失败'))).toBe(true)
   })
@@ -558,7 +558,7 @@ describe('聚焦（对谁说）', () => {
     expect(journal[0]?.claims.map((claim) => claim.actor)).toEqual(['player', 'ann'])
     expect(journal[0]?.claims.find((claim) => claim.actor === 'player')?.to).toBe('ann')
     // res.beat 就是 passage 帧数据：对客户端只出显示名
-    expect(res.beat.playerTo).toBe('安')
+    expect(res.beat?.playerTo).toBe('安')
     expect(JSON.stringify(session.view())).not.toContain('ann')
     expect(session.authorBeat(res.seq)?.notes).toEqual([])
   })
@@ -579,7 +579,7 @@ describe('聚焦（对谁说）', () => {
     const res = await session.beat('我走到安面前，把银元放下。', signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims.map((claim) => claim.actor)).toEqual(['player', 'ann'])
-    expect(res.beat.playerTo).toBe('安')
+    expect(res.beat?.playerTo).toBe('安')
     // 自动推断不写 note：没点目标和没提到人看起来要一样
     expect(session.authorBeat(res.seq)?.notes).toEqual([])
   })
@@ -734,5 +734,57 @@ describe('换世界（开新局选包）', () => {
     session.reset('other')
 
     expect((session.view().worlds ?? []).filter((world) => world.active).map((world) => world.id)).toEqual(['other'])
+  })
+})
+
+describe('自走拍（/api/advance）', () => {
+  /** 被叫到的人全都成功、都没开口：silent。 */
+  const silentCognition = () =>
+    stubLlm({ cognition: async () => ({ text: JSON.stringify({ inner: '', outward: '' }), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/cognition' }) })
+
+  it('无人开口：outcome silent、seq 0、不落 journal、不推 clock', async () => {
+    const dir = tmpDir()
+    const session = makeSession(dir, silentCognition())
+    const res = await session.advance(new AbortController().signal, noProgress)
+
+    expect(res.outcome).toBe('silent')
+    expect(res.seq).toBe(0)
+    expect(res.beat).toBeUndefined()
+    expect(res.stop).toEqual({ hard: 'silence' })
+    expect(session.view().beats).toHaveLength(0)
+    expect(session.view().clock).toBe(0)
+    expect(openStore(dir).readJournal()).toHaveLength(0)
+  })
+
+  it('有人对你说：软停；“继续”（ignoreSoftStop）把它关掉', async () => {
+    const dir = tmpDir()
+    const llm = stubLlm({
+      cognition: async () => ({
+        text: JSON.stringify({ inner: '', outward: '你来了。', to: '你' }),
+        toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/cognition',
+      }),
+    })
+    const session = makeSession(dir, llm)
+
+    const stopped = await session.advance(new AbortController().signal, noProgress)
+    expect(stopped.outcome).toBe('settled')
+    expect(stopped.stop).toEqual({ soft: 'addressed' })
+
+    const ignored = await session.advance(new AbortController().signal, noProgress, true)
+    expect(ignored.outcome).toBe('settled')
+    expect(ignored.stop).toBeUndefined()
+  })
+
+  it('硬停不能被“继续”关掉', async () => {
+    const dir = tmpDir()
+    const session = makeSession(dir, stubLlm({ cognition: async () => ({ text: JSON.stringify({ inner: '', outward: '' }), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/cognition' }) }))
+    const res = await session.advance(new AbortController().signal, noProgress, true)
+
+    expect(res.stop).toEqual({ hard: 'silence' })
+  })
+
+  it('view().autoAdvance 下发了 maxBeats（缺省 3）', () => {
+    const session = makeSession(tmpDir(), stubLlm())
+    expect(session.view().autoAdvance).toEqual({ maxBeats: 3 })
   })
 })

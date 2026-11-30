@@ -14,6 +14,7 @@ import type {
   ModelRoleName,
   PromptCallView,
   SessionView,
+  StopView,
   UsageView,
   WorldOptionView,
 } from '@ai-world/shared'
@@ -23,6 +24,7 @@ import {
   createLlmReferee,
   createNarrator,
   createSuggester,
+  DEFAULT_MAX_BEATS,
   healthView,
   JOURNAL_FILE,
   openScene,
@@ -68,12 +70,20 @@ export interface SessionOptions {
   llm: Llm
   /** 一拍从拿锁到出结果的总时限，缺省 180s（见 60-server.md §4）；测试与慢机器的旋钮 */
   timeoutMs?: number
+  /** 客户端自走回合的播放上限（config `autoAdvance`）；缺省 3，只下发给客户端，服务端不用它 */
+  maxBeats?: number
 }
 
 export interface BeatOutcome {
+  /** 本拍 journal 序号；`outcome: 'silent'` 时为 0 */
   seq: number
+  /** `silent` = 无人开口（正常硬停，不落账）；降级一律抛错，不会出现在这里 */
+  outcome: 'settled' | 'silent'
+  /** 本拍之后该不该交还控制权（决策 #55）；silent 恒为 `{hard:'silence'}` */
+  stop?: StopView
   view: SessionView
-  beat: BeatView
+  /** `silent` 时为 undefined：这一拍没有落账，也就没有可展示的正文 */
+  beat?: BeatView
 }
 
 /** 保存结果：只写盘，`activeHash` 仍是本局启动时那一份。 */
@@ -103,6 +113,16 @@ export interface Session {
     to?: string,
     /** 显式「所有人」：跳过 `to` 解析与正文推断（C11）；与 `to` 互斥，路由层已拦 */
     all?: boolean,
+  ): Promise<BeatOutcome>
+  /**
+   * 无玩家主张的一拍（自走，api/20 §5）。
+   * `ignoreSoftStop` = “继续”：软停不再算停，硬停照常拦。
+   * 无人开口是**正常硬停**（`outcome: 'silent'`），不抛错。
+   */
+  advance(
+    signal: AbortSignal,
+    onProgress: (elapsedMs: number, phase?: 'settled') => void,
+    ignoreSoftStop?: boolean,
   ): Promise<BeatOutcome>
   /**
    * 开新局：缺省重开当前世界。
@@ -183,7 +203,7 @@ export function createSession(opts: SessionOptions): Session {
       inFlight: busy,
     })
     // `playerView` 是纯函数投影，不碰 `content/`：世界列表只能在这里补
-    return { ...view, worlds: worldViews() }
+    return { ...view, worlds: worldViews(), autoAdvance: { maxBeats: opts.maxBeats ?? DEFAULT_MAX_BEATS } }
   }
 
   /** 可开的世界：按 id 升序，`active` 恰好一条。 */
@@ -316,11 +336,47 @@ export function createSession(opts: SessionOptions): Session {
     to?: string,
     all?: boolean,
   ): Promise<BeatOutcome> {
-    if (busy) throw coded('E_BEAT_IN_FLIGHT', '上一拍还在结算')
-    busy = true
     const playerClaim = clip(text)
     // 聚焦先解析：显式 all 不碰；否则显式 to 优先，对不上就退回所有人并留注记，不阻挠本拍（决策 #48）
     const { focus, note: focusNote } = beatFocus(playerClaim, to, all === true)
+    const res = await run(
+      {
+        playerClaim,
+        truncated: playerClaim !== text,
+        ...(focus === undefined ? {} : { focus }),
+        ...(focusNote === undefined ? {} : { focusNote }),
+        ignoreSoftStop: false,
+      },
+      clientSignal,
+      onProgress,
+    )
+    // `/api/beat` 带着玩家主张，claims 不可能为空：silent 在这里只可能是降级
+    if (res.outcome !== 'settled') {
+      throw coded('E_MODEL_CALL', [...res.notes, ...(focusNote === undefined ? [] : [focusNote])].join('；') || '模型调用失败')
+    }
+    return res
+  }
+
+  async function advance(
+    clientSignal: AbortSignal,
+    onProgress: (elapsedMs: number, phase?: 'settled') => void,
+    ignoreSoftStop = false,
+  ): Promise<BeatOutcome> {
+    return run({ ignoreSoftStop }, clientSignal, onProgress)
+  }
+
+  /**
+   * 两种拍共用的那条路（api/20 §5）：**唯一区别是有没有玩家 claim**。
+   * 裁判、账本、journal、折场完全相同。
+   */
+  async function run(
+    input: { playerClaim?: string; truncated?: boolean; focus?: EntId; focusNote?: string; ignoreSoftStop: boolean },
+    clientSignal: AbortSignal,
+    onProgress: (elapsedMs: number, phase?: 'settled') => void,
+  ): Promise<BeatOutcome & { notes: string[] }> {
+    if (busy) throw coded('E_BEAT_IN_FLIGHT', '上一拍还在结算')
+    busy = true
+    const { playerClaim, focus, focusNote } = input
     const startedAt = performance.now()
     // 客户端断开与总时限合成一个 signal：超时走与模型失败同一条降级路径，世界不动
     const deadline = AbortSignal.timeout(opts.timeoutMs ?? BEAT_TIMEOUT_MS)
@@ -349,7 +405,7 @@ export function createSession(opts: SessionOptions): Session {
         names: pack.names,
         items: pack.items,
         ...(pack.aliases === undefined ? {} : { aliases: pack.aliases }),
-        playerClaim,
+        ...(playerClaim === undefined ? {} : { playerClaim }),
         ...(focus === undefined ? {} : { playerTo: focus }),
         telemetry: sink.telemetry,
         // 账本落定 = 可证的中途状态（docs/api/20-api-beat.md §2）：裁判返回后立刻报一次
@@ -363,15 +419,23 @@ export function createSession(opts: SessionOptions): Session {
         },
       })
       // 没有落账 = 这一拍没有发生：世界不动，只有注记。
-      // `silent`（世界安静了）与 `failed`（调用挂了）在 `/api/beat` 上同样是错误：
-      // 这条路由带着玩家主张，claims 不可能为空，所以只剩降级一种可能。
-      // `/api/advance` 会把 `silent` 当正常硬停（api/20 §5）。
-      if (res.outcome !== 'settled') {
+      // `silent`（世界安静了）与 `failed`（调用挂了）分开报：前者在 `/api/advance` 上是正常硬停，
+      // 后者一律是错误；`/api/beat` 两者都是错误（玩家 claim 一定在 claims 里）。
+      if (res.outcome === 'failed') {
         const head = deadline.aborted && !clientSignal.aborted ? `本拍超过 ${Math.ceil((opts.timeoutMs ?? BEAT_TIMEOUT_MS) / 1000)} 秒未结算` : ''
         throw coded(
           'E_MODEL_CALL',
           [head, ...(focusNote === undefined ? [] : [focusNote]), ...res.notes].filter((s) => s !== '').join('；') || '模型调用失败',
         )
+      }
+      if (res.outcome === 'silent') {
+        return {
+          seq: 0,
+          outcome: 'silent',
+          stop: { hard: 'silence' },
+          view: view(),
+          notes: [...(focusNote === undefined ? [] : [focusNote]), ...res.notes],
+        }
       }
 
       state.world = res.world
@@ -381,7 +445,7 @@ export function createSession(opts: SessionOptions): Session {
       state.journal = store.readJournal()
       state.passages = store.readPassage()
       notes.set(res.journalSeq, [
-        ...(playerClaim === text ? [] : [`玩家输入超过 ${PLAYER_TEXT_MAX} 字，已截断`]),
+        ...(input.truncated === true ? [`玩家输入超过 ${PLAYER_TEXT_MAX} 字，已截断`] : []),
         ...(focusNote === undefined ? [] : [focusNote]),
         ...res.notes,
       ])
@@ -391,7 +455,23 @@ export function createSession(opts: SessionOptions): Session {
       const next = view()
       const beatView = next.beats.find((b) => b.seq === res.journalSeq)
       if (beatView === undefined) throw coded('E_INTERNAL', `journal 里找不到本拍 ${res.journalSeq}`)
-      return { seq: res.journalSeq, view: next, beat: beatView }
+      // “继续”只关得掉软停：硬停照旧交还控制权（决策 #55）
+      const stop =
+        res.stop === undefined
+          ? undefined
+          : input.ignoreSoftStop
+            ? res.stop.hard === undefined
+              ? undefined
+              : { hard: res.stop.hard }
+            : res.stop
+      return {
+        seq: res.journalSeq,
+        outcome: 'settled',
+        ...(stop === undefined ? {} : { stop }),
+        view: next,
+        beat: beatView,
+        notes: res.notes,
+      }
     } finally {
       clearInterval(timer)
       busy = false
@@ -474,6 +554,7 @@ export function createSession(opts: SessionOptions): Session {
     contentText,
     saveContent,
     beat,
+    advance,
     reset,
     inFlight: () => busy,
   }

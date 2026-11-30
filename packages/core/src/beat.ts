@@ -11,6 +11,7 @@ import { fallbackPassage, type Narrator } from './narrate.ts'
 import { commit, type Claim, type Referee, type RefereeOutput, type Verdict } from './referee.ts'
 import { appendBeat, contextOf, fold, foldReason, openScene, type FoldMaterial, type Scene } from './scene.ts'
 import type { BeatTelemetry, Store } from './store.ts'
+import { autoStop, type StopDecision } from './stop.ts'
 import type { SuggestInput, Suggester } from './suggest.ts'
 import type { EntId, Fact, World } from './world.ts'
 
@@ -89,6 +90,8 @@ export interface BeatResult {
   committedClaims: string[]
   /** 本拍生成的动作提示；没传 suggester 或提示失败时缺省 */
   hints?: string[]
+  /** 本拍之后该不该交还控制权（决策 #55）；silent/failed 的拍没有落账，不带它 */
+  stop?: StopDecision
   folded?: FoldMaterial
   notes: string[]
 }
@@ -192,7 +195,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     }
     // 没开口就不成 claim（30 §3）：空 outward 不占 claim id，也不进裁判。
     if (t.res.output.outward.trim() !== '') {
-      const to = addressee(t.res.output.to, t.ent, present, characters, input.names)
+      const to = addressee(t.res.output.to, t.ent, present, characters, input.names, input.player)
       claims.push({
         id: `${t.ent}${clock}`,
         actor: t.ent,
@@ -292,6 +295,43 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
       return { actor: c.actor, name: input.names?.[c.actor] ?? c.actor, text: c.text, outcome: describe(v), committed: committedIds.has(c.id) }
     })
 
+  // 每个参与者只拿到自己的那句 + 裁判给本人的感知摘要（决策 #42）。绝不把别人的原话广播出去：
+  // 旁白看得到整拍，人物只看得到自己感知到的。
+  const own: Record<EntId, string> = {}
+  for (const e of narratorEvents) {
+    const line = `${e.name}：${e.text} → ${e.outcome}`
+    own[e.actor] = own[e.actor] === undefined ? line : `${own[e.actor]}\n${line}`
+  }
+  const texts: Record<EntId, string> = {}
+  const projectionNotes: string[] = []
+  for (const ent of input.scene.participants) {
+    const seen = out.observations[ent]?.summary.trim() ?? ''
+    if (own[ent] !== undefined && seen === '') projectionNotes.push(`无感知摘要（只留本人那句）：${ent}`)
+    const lines = [own[ent] ?? '', seen === '' ? '' : `我感知到的：${seen}`].filter((line) => line !== '')
+    if (lines.length > 0) texts[ent] = lines.join('\n')
+  }
+  // appendBeat 会把 lastBeatAt 推到本拍结束；判断“本拍是否时间跳跃”必须用上一拍结束时刻。
+  const previousLastBeatAt = input.scene.lastBeatAt
+  // 上下文预算取**最长那个人的上下文**（40 §2）：不是本拍增量，也不是所有人之和
+  const contextTokens = (ent: EntId): number => {
+    const lines = input.scene.context[ent] ?? []
+    return estimateTokens([...lines, ...(texts[ent] === undefined ? [] : [texts[ent]])].join('\n'))
+  }
+  const scene = appendBeat(input.scene, {
+    clock: clockAfter,
+    tokens: Math.max(0, ...input.scene.participants.map(contextTokens)),
+    texts,
+    signed,
+  })
+  // 停止判据必须在旁白之前算出（40 §3.1）：提示只在交还控制权的那一拍跑，
+  // 而它的输入只有 claims 与本拍已落定的 clock/place，不靠旁白文本。
+  const place = world.ledger.at[input.player] ?? scene.place
+  const foldReasonNow = foldReason(
+    { ...scene, lastBeatAt: previousLastBeatAt },
+    { place, clock: clockAfter, tokens: scene.tokens },
+  )
+  const stop = autoStop({ claims, player: input.player, folded: foldReasonNow !== undefined, spoke: true })
+
   // 动作提示与旁白并行（50 §2）：输入只有玩家可见的东西，失败只丢提示，不影响正文与账本。
   // 先发起再 await 旁白，两者才真的同时跑；等旁白写完才开始就会白等一遍模型。
   const suggested = deps.suggester === undefined ? undefined : suggestHints(deps.suggester, suggestInput(input, world, out), leakIds(input, world))
@@ -323,34 +363,6 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
   if (hintResult !== undefined) narrationNotes.push(...hintResult.notes)
   const hints = hintResult === undefined || hintResult.hints.length === 0 ? undefined : hintResult.hints
 
-  // 每个参与者只拿到自己的那句 + 裁判给本人的感知摘要（决策 #42）。绝不把别人的原话广播出去：
-  // 旁白看得到整拍，人物只看得到自己感知到的。
-  const own: Record<EntId, string> = {}
-  for (const e of narratorEvents) {
-    const line = `${e.name}：${e.text} → ${e.outcome}`
-    own[e.actor] = own[e.actor] === undefined ? line : `${own[e.actor]}\n${line}`
-  }
-  const texts: Record<EntId, string> = {}
-  const projectionNotes: string[] = []
-  for (const ent of input.scene.participants) {
-    const seen = out.observations[ent]?.summary.trim() ?? ''
-    if (own[ent] !== undefined && seen === '') projectionNotes.push(`无感知摘要（只留本人那句）：${ent}`)
-    const lines = [own[ent] ?? '', seen === '' ? '' : `我感知到的：${seen}`].filter((line) => line !== '')
-    if (lines.length > 0) texts[ent] = lines.join('\n')
-  }
-  // appendBeat 会把 lastBeatAt 推到本拍结束；判断“本拍是否时间跳跃”必须用上一拍结束时刻。
-  const previousLastBeatAt = input.scene.lastBeatAt
-  // 上下文预算取**最长那个人的上下文**（40 §2）：不是本拍增量，也不是所有人之和
-  const contextTokens = (ent: EntId): number => {
-    const lines = input.scene.context[ent] ?? []
-    return estimateTokens([...lines, ...(texts[ent] === undefined ? [] : [texts[ent]])].join('\n'))
-  }
-  const scene = appendBeat(input.scene, {
-    clock: clockAfter,
-    tokens: Math.max(0, ...input.scene.participants.map(contextTokens)),
-    texts,
-    signed,
-  })
   // 本拍新增的记忆条目：人物状态不进账本，但必须进 journal，否则进程一停记忆就没了。
   const newExperience: Record<EntId, Experience[]> = {}
   for (const [ent, ch] of characters) {
@@ -393,17 +405,16 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     passage,
     journalSeq: entry.seq,
     outcome: 'settled',
+    stop,
     committedClaims: applied.filter((a) => a.committed).map((a) => a.claimId),
     ...(hints === undefined ? {} : { hints }),
     notes: [...degraded, ...notes, ...narrationNotes, ...projectionNotes],
   }
 
-  const place = result.world.ledger.at[input.player] ?? scene.place
-  const reason = foldReason({ ...scene, lastBeatAt: previousLastBeatAt }, { place, clock: clockAfter, tokens: scene.tokens })
-  if (reason) {
+  if (foldReasonNow !== undefined) {
     const folded = deps.store.appendBeat({ type: 'scene/fold', scene: scene.id, clock: clockAfter, claims: [], order: [], verdicts: [], observations: {}, driveHits: [] })
-    result.folded = fold(scene, reason)
-    result.notes.push(`折场：${reason}`)
+    result.folded = fold(scene, foldReasonNow)
+    result.notes.push(`折场：${foldReasonNow}`)
     // 重开是结算的一部分：两份循环各记一次这条责任时，必然有一份会漏（40 §2）
     result.scene = openScene({ id: `s${folded.seq}`, place, clock: clockAfter, participants: scene.participants })
   }
@@ -412,7 +423,8 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
 
 /**
  * 人物声明的收件人（30 §3）：只认在场且有角色卡的显示名，同名歧义就丢弃。
- * 玩家也可以被指向——那正是软停的判据；道具、陈设、地点都不算收件人。
+ * 玩家也算收件人（`characters` 里没有玩家，所以单独放行）——那正是软停的判据；
+ * 道具、陈设、地点都不算。
  */
 function addressee(
   raw: string | undefined,
@@ -420,11 +432,12 @@ function addressee(
   present: readonly EntId[],
   characters: Map<EntId, Character>,
   names: Record<EntId, string> | undefined,
+  player: EntId,
 ): EntId | undefined {
   const wanted = raw?.trim() ?? ''
   if (wanted === '') return undefined
   const hits = present.filter(
-    (ent) => ent !== actor && characters.has(ent) && (names?.[ent] ?? ent) === wanted,
+    (ent) => ent !== actor && (ent === player || characters.has(ent)) && (names?.[ent] ?? ent) === wanted,
   )
   return hits.length === 1 ? hits[0] : undefined
 }

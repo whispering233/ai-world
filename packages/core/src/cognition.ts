@@ -64,15 +64,23 @@ function field(obj: Record<string, unknown>, key: string): string {
  * 把模型文本切成 inner/outward。切不出来时整段当 outward，内容不丢。
  * 围栏与前后说明文字由 parseModelJson 处理。
  */
+/**
+ * 把模型文本切成 inner/outward。切不出来时整段当 outward，内容不丢。
+ * 围栏与前后说明文字由 parseModelJson 处理。
+ *
+ * “解析失败”与“outward 是空串”必须分开：空 outward 是合法结果（30 §3 的“这一拍没开口”），
+ * 把它当解析失败回退成整段 JSON，会让沉默的人物凭空多出一条 claim，silent 永远不成立。
+ */
 function split(text: string): CognitionOutput {
   const obj = tryParseModelJson(text)
-  const outward = obj ? field(obj, 'outward') : ''
-  if (!outward) return { inner: '', outward: clip(text, OUTWARD_MAX) }
-
-  const selfChange = obj ? field(obj, 'selfChange').trim() : ''
-  const to = obj ? field(obj, 'to').trim() : ''
+  if (!obj) return { inner: '', outward: clip(text, OUTWARD_MAX) }
+  // 没写 outward 字段（而不是写了空串）算格式不对：整段当 outward，inner 也不拆（旧行为）
+  if (!('outward' in obj)) return { inner: '', outward: clip(text, OUTWARD_MAX) }
+  const outward = field(obj, 'outward')
+  const selfChange = field(obj, 'selfChange').trim()
+  const to = field(obj, 'to').trim()
   return {
-    inner: clip(obj ? field(obj, 'inner') : '', INNER_MAX),
+    inner: clip(field(obj, 'inner'), INNER_MAX),
     outward: clip(outward, OUTWARD_MAX),
     ...(to ? { to: clip(to, TO_MAX) } : {}),
     ...(selfChange ? { selfChange } : {}),

@@ -149,3 +149,31 @@ describe('readPiDefaultModel：默认值跟着 pi 走', () => {
     })
   })
 })
+
+describe('autoAdvance.maxBeats', () => {
+  const cfg = (autoAdvance: unknown): string =>
+    file(
+      JSON.stringify({
+        models: { cognition: 'p/m', referee: 'p/m', narration: 'p/m' },
+        ...(autoAdvance === undefined ? {} : { autoAdvance }),
+      }),
+    )
+
+  it('缺省 3', () => {
+    expect(loadModelConfig(cfg(undefined)).autoAdvance).toEqual({ maxBeats: 3 })
+  })
+
+  it('显式值原样采用', () => {
+    expect(loadModelConfig(cfg({ maxBeats: 5 })).autoAdvance).toEqual({ maxBeats: 5 })
+  })
+
+  it('越界 clamp 到 [1,12]', () => {
+    expect(loadModelConfig(cfg({ maxBeats: 0 })).autoAdvance.maxBeats).toBe(1)
+    expect(loadModelConfig(cfg({ maxBeats: 99 })).autoAdvance.maxBeats).toBe(12)
+  })
+
+  it('非整数抛错，不静默降级', () => {
+    expect(() => loadModelConfig(cfg({ maxBeats: 2.5 }))).toThrow(/autoAdvance/)
+    expect(() => loadModelConfig(cfg({ maxBeats: '3' }))).toThrow(/autoAdvance/)
+  })
+})
