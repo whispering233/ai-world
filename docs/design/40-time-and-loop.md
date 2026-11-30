@@ -57,10 +57,12 @@
   clockAfter = clock + max(已提交 claim 的 duration)
   账本原子提交(r)
   stop    = 停止判据(claims, clockAfter, place)   // 纯函数；必须在旁白之前
-  旁白（每拍；silent 拍没有）；提示（仅当 stop 且非 silent，与旁白并行）
+  旁白（仅当本拍是回合最后一拍；silent 拍没有）；提示（仅当 stop 且非 silent，与旁白并行）
   写 journal（本拍）→ 写 passage
   if 折场条件成立: 折场()                          // scene/fold 永远排在本拍之后
 ```
+
+**回合边界由客户端给**：服务端不数拍、也不持有回合状态；"这一拍是不是回合最后一拍"来自请求里的 `final`（客户端数满 `maxBeats`，或上一拍收到了 `stop`）。**收尾只有一条规则**：回合结束时若没收到 passage，客户端补一次幂等的 `finalize`（silent、打字暂停、以后新增的结束方式都走这条）；服务端从 `journal` 回溯本回合再写正文。
 
 **停止判据必须在旁白之前算出**：它的输入只有 claims 与本拍已提交的 `clock`/`place`，不含旁白文本；而提示只在交还控制权的那一拍跑，所以“这一拍要不要交还”必须先有值。折场的**执行**仍留在写 journal 之后——否则 `journal.scene/fold` 会排到拍本身前面，replay 顺序就错了。
 
@@ -84,7 +86,9 @@ while 未停 且 自走拍数 < maxBeats:
 未停 = stop 为假，或（stop 是软停 且 ignoreSoftStop 为真）
 ```
 
-`maxBeats` 只数**没有玩家 claim** 的拍：玩家手打的那一拍不占名额。
+`maxBeats` 只数**没有玩家 claim** 的拍：玩家手打的那一拍不占名额，计数以“距上一个玩家 claim 的拍数”为准（`继续` 不清零）。
+
+**回合的收尾**：数满 `maxBeats` 的那一拍带 `final:true`，当拍就地写整回合正文；其余结束方式（软停/硬停/silent/打字暂停）一律在回合结束后补一次 `finalize`——它幂等，重复调用只返回已有 passage 的 `seq`。
 
 循环放在客户端，是因为“世界只在你看着时走”要靠结构保证：没有请求就没有拍。服务端只暴露“一拍”这个原子单位，停止判据是 `core` 的纯函数（决策 #53）。
 

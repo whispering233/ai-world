@@ -46,7 +46,7 @@ POST /api/beat（有玩家主张）/ POST /api/advance（无玩家主张）
   │     ├── 裁判（失败 → 整拍无进展，发 error，世界不动）
   │     ├── commit 账本 → 发 progress{phase:'settled'}
   │     ├── 停止判据（纯函数，输入不含旁白文本）→ 决定 done.stop 与要不要跑提示
-  │     ├── 旁白（每拍；silent 拍没有）；动作提示只在 stop 且非 silent 的拍跑，与旁白并行
+  │     ├── 旁白（仅回合最后一拍；silent 拍没有）；动作提示只在 stop 且非 silent 的拍跑，与旁白并行
   │     ├── appendBeat → appendPassage
   │     └── 折场检查 → journal.scene/fold（**永远排在本拍之后**）
   ├── 发 passage(BeatView) → state(PlayerState) → done{outcome, stop?}

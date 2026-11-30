@@ -15,7 +15,7 @@
 | clock | 是 | number | ≥0 | 当前世界时刻（分钟） |
 | clockText | 是 | string | | `fmt(clock)` 的结果，客户端不得自行格式化 |
 | state | 是 | PlayerState | | 见 §2.1 |
-| beats | 是 | BeatView[] | | 按 `seq` 升序，含全部已发生的拍 |
+| beats | 是 | BeatView[] | | 按 `seq` 升序，**一个回合一条**：`seq` = 该回合最后一拍（决策 #61）。回合范围从 `journal` 回溯到上一个有玩家 claim 的拍 |
 | inFlight | 是 | boolean | | 是否有拍正在结算（重连后用来恢复等待态） |
 | worlds | 否 | `{id,title,active}[]` | 按 `id` 升序 | 可选世界列表；由服务端在 `session.view()` 里补上，`playerView()` 纯函数投影不产生它，缺省表示“只有当前世界可选” |
 | autoAdvance | 是 | `{maxBeats}` | 整数 `[1,12]` | 客户端自走回合的播放上限，缺省 3，来自 `config/models.json` 的 `autoAdvance`。播放节奏，不是世界状态，不进 journal |
@@ -36,16 +36,16 @@
 
 | 字段 | 是否必选 | 数据类型 | 取值范围 | 备注 |
 | :--- | :--- | :--- | :--- | :--- |
-| seq | 是 | number | ≥1 | journal 的 seq，仅用于稳定列表键；界面不展示 |
-| clock | 是 | number | | 本拍结束时刻 |
+| seq | 是 | number | ≥1 | 该回合**最后一拍**的 journal seq；仅用于稳定列表键，界面不展示 |
+| clock | 是 | number | | 回合结束时刻 |
 | clockText | 是 | string | | 时间分隔条文案 |
-| player | 否 | string | | 玩家本拍输入原文；缺省表示本拍没有玩家发言 |
+| player | 否 | string | | 本回合**首拍**的玩家输入原文；缺省表示这一回合没有玩家发言（`继续` 起的回合） |
 | playerTo | 否 | string | | 本拍玩家说话对象的显示名；缺省表示对所有人/无目标 |
-| passage | 否 | string | | 旁白正文；缺省表示 passage 落盘失败 |
+| passage | 否 | string | | 本回合的旁白正文：同一回合的多条 passage 按 `seq` 拼接（旧档是拍级，一条一段；新档是一整段）；缺省表示这一回合还没有正文 |
 | fallback | 是 | boolean | | `true` = 旁白失败，`passage` 是事实摘要兜底 |
 | hints | 否 | string[] | | 本拍生成的动作提示（≤3 条）；失败时缺省，不影响正文 |
 
-**数据来源**：`journal.jsonl`（取 `claims` 里 `actor === player` 的文本、`clock`）与 `passage.jsonl`（取 `text`、`source`）按 `PassageEntry.beatSeq` 连接；旧日志无 `beatSeq` 时按 `clock` 顺序回退匹配。
+**数据来源**：`journal.jsonl` 与 `passage.jsonl` 按回合连接——回合边界从 journal 回溯（上一个有玩家 claim 的拍），`player` 取首拍，`passage` 取该回合内全部 passage 按序拼接；旧日志无 `beatSeq` 时按 `clock` 顺序回退匹配。
 
 ### 2.3 WorldView
 
