@@ -38,7 +38,7 @@
 
 ## 后续
 
-带道具的完整 20 拍见 [baseline-23.md](baseline-23.md)：空结果 69.0%、transfer 13、hard/double 0/0。
+带道具的 12 拍里 coat/rag 真实落账、失败 op 0；更长回合的分布见 [auto-advance.md](auto-advance.md)。
 
 ## 风险
 

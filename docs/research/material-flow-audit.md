@@ -18,7 +18,7 @@
 
 `duration`：T2/T3 最大 3、中位 2 分钟；T4/T5 与 D 最大 2、中位 1 分钟。时间仍然钉死（后续修正见 §8：这是短句探针 artifact）。
 
-**只有银元与威士忌真正换过手（C7 前）。** 吗啡、钥匙串、账本、杯子在三份 journal 里都没有 `transfer` / `consume` / `phys`；C7 后外套/抹布已进 `items`/`holds`，见 [props-12.md](props-12.md)、[baseline-23.md](baseline-23.md)。
+**只有银元与威士忌真正换过手（C7 前）。** 吗啡、钥匙串、账本、杯子在三份 journal 里都没有 `transfer` / `consume` / `phys`；C7 后外套/抹布已进 `items`/`holds`，见 [props-12.md](props-12.md)。
 
 ## 3. 关键样本
 
