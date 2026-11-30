@@ -19,6 +19,8 @@
 - `packages/core/` 纯函数：账本、调度、场景、检索、裁判契约、LLM 适配、投影、体检。全部可替换为确定性桩。
 - 四个注入点按**接口**寻址（`referee` / `cognition` / `narrator` / `suggester`）加一个 `store`；`runBeat` 只拿接口，不直接 import 具体实现。`suggester` 可选：不传就跳过提示，也不算降级。
 - `BeatInput.claimSource` 是唯一的世界事件注入点（只读账本、产出仍是 claim）；storylet 冻结中，当前**没有生产实现**，只有测试里的内联桩。
+- **自走拍用显式开关**：`BeatInput.selfAdvance: true` + `previousClaims`；不从 `playerClaim` 缺失去猜（`null` 是“这次没人说话”，不是“自走”）。k=2 = 被指向者 + 最热的一人，玩家不占名额；没有人名可指时只醒最热者。
+- **一拍的结果有三态**：`settled` / `silent`（全成功但没人开口）/ `failed`（有人调用失败）。`silent` 是世界的正常状态，不得并进 `failed`，也不得因此丢掉整拍。`BeatResult.called` 是“谁被叫到”，不是“谁开了口”。
 - `packages/content/` 只做内容加载与校验；世界内容本体是根 `content/<world>.json`（git 跟踪），不放规则。
 - **世界是一局**：`content/<world>.json` 的文件名就是世界 id（`^[a-z0-9-]+$`）；换包只能通过开新局（`POST /api/reset {world}`），每个世界独立 `data/<world>/`。同一时刻内存里只有一个世界，不存在“切了包但保留旧账本”。
 - `AI_WORLD` 只决定进程首启默认（缺省 `starter-town`），**不是产品入口**；玩家在「新的一局」里选。客户端传来的 `world` 必须先过白名单（不得直接拼路径）。
@@ -35,7 +37,7 @@
 
 - 人物调用失败 → 该人物**本拍沉默**，其余人照常结算；不得因此丢掉整拍。
 - 裁判调用失败 → 本拍**无进展**，账本不动、不落 journal；宁可空转也不编造未结算的世界。
-- 降级必须留下 `notes`，不许静默吞掉。
+- 降级必须留下 `notes`，不许静默吞掉；`silent` 不是降级，别写进 `notes` 当失败。
 
 ## 模型与凭据
 
@@ -62,6 +64,7 @@
 - 正文档位（17px / 1.85 / 段距 24px / 列宽 40rem）在 `tokens.css`；jsdom 不算布局也不算层叠，UI 卡必须跑真浏览器。
 - 「此刻」抽屉的宽度分档（≥1312 → 360px、1200–1311 → 320px、更窄全屏）是按“不覆盖正文文字区”反推的，不是拍的：文字右缘 = `(视口 + 列宽)/2 − 24`，改分界先重算。
 - 系统深浅色：`dataset.theme` 要在**首帧前**先落一次（否则深色系统闪一帧浅色），之后由 effect 跟随 `matchMedia` 的 `change`；两处读同一个 `MQL`，不许各写一套。
+- 自走是**客户端计数**：服务端不持有回合状态。打字只停下一步请求（pause），不是 abort；「继续」只关软停，不产生 claim。
 
 ## 发布
 
@@ -78,9 +81,11 @@
 一次只做一张卡；每张卡独立 commit，可单独回滚。测试前清掉 `PI_MODEL`，否则环境变量会覆盖 settings，config 用例会假红。
 `docs/design/tasks.md` 只保留未完成卡片：完成后删除卡片，历史在 git/CHANGELOG，不把完成清单堆回临时文件。
 测试文件名只用 `.test.ts`：`vitest.config.ts` 的 `include` 不认 `.tsx`，组件测试用 `createElement` 写（`.tsx` 会被静默跳过，看着“全绿”其实一条没跑）。
-`scripts/play.ts` 与服务端共用 `data/<world>`，**没有锁**：跑试玩器前先确认服务没在跑，否则两边各自算 seq。
+`scripts/play.ts` 与服务端共用 `data/<world>`，**没有锁**：跑试玩器、实验基线前先确认服务没在跑，否则两边各自算 seq。
+自走基线：`env -u PI_MODEL -u PI_PROVIDER pnpm experiment:multi-round -- --beats 8 --tag <tag> --force`；数字写进 `docs/design/backlog.md` 的指标表，产物留 `data/experiment/<tag>/`（不入库）。
+`docs/research/` 不再保留：调研结论进 `backlog.md` 或设计文档，不新建“证据留档”文件。
 
-- UI 卡改完必须跑一次**浏览器实测**：类型检查与单测全绿也会漏掉抽屉常开、`/` 返回 octet-stream、按钮被遮这类缺陷。
+- UI 卡改完必须跑一次**浏览器实测**：类型检查与单测全绿也会漏掉抽屉常开、`/` 返回 octet-stream、按钮被遮这类缺陷。测之前先 `pnpm build`：8787 服务读的是 `packages/web/dist`，改了源码不构建，实测跑的是旧页面。
 - 临时 worktree 用完 `git worktree remove --force` 后，Windows 上常留一个被句柄占着的**空目录**：`git worktree prune` + 删分支就算收口，物理目录重启后再删。
 - 并行卡都往 `packages/core/src/index.ts` 加导出时**按字母序插入**，否则合并必撞同一行。
 
@@ -89,4 +94,5 @@
 - 不加 ECS、向量库、插件框架、storylet 运行时（已冻结：3 次重复测不出收益，见 `docs/design/backlog.md`）。
 - 不提前抽公共层：两个调用点之前不抽象。
 - 不加没人要的配置项与开关。
+- 不做一拍内多轮、不做消息总线/队列：多轮由多拍表达，投递由裁判结算。
 - 不在 `docs/` 里保留历史实现记录或任务卡语义。

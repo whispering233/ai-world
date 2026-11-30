@@ -1,12 +1,13 @@
 /**
- * 20 拍回归基线（一次性驱动脚本，不属于生产路径）。
+ * 自走基线（一次性驱动脚本，不属于生产路径）。
  *
  * 单臂：走生产路径的 `runBeat`，每个被叫到的人物一次认知调用，然后裁判结算。
+ * 一个“回合” = 一个玩家拍 + 若干自走拍（无玩家主张），直到软停 / 硬停 / 数满 `maxBeats`。
  * 同拍多轮（两轮草稿互相可见）已删除：多轮改由多拍表达（一拍 = 一次发言 = 一次结算）。
  *
  * 用法：
  *   node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-types \
- *     scripts/experiment-multi-round.ts --beats 20 --tag baseline-2x --force
+ *     scripts/experiment-multi-round.ts --beats 8 --tag auto-8 --force
  *
  * `--focus`：每拍轮流选一个在场人物作为 `playerTo`，量“只叫玩家+目标”是否把场景变哑。
  *

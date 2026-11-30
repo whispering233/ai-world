@@ -3,6 +3,35 @@
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]
+### Highlights
+- 世界不再等着你开口：你的一句话只是一条主张，之后在场人物会自己接着说下去，直到把话交回给你、场景折了，或者走满播放上限。
+- 一次发言就是一拍，不再有“同一拍里来回好几轮”的隐藏链路；回放、审计、停止判据各自只有一个出口。
+
+### Added
+- `POST /api/advance`：推进一拍不自带玩家主张；`ignoreSoftStop` 给「继续」用。响应仍是同一套 SSE。
+- `GET /api/session` 下发 `autoAdvance.maxBeats`（缺省 3，clamp `[1,12]`，配置在 `config/models.json`）。
+- `core` 的 `autoStop()` / `shouldStop()`：软停（任一 claim 的 `to` 是玩家）可被关闭，硬停（无人开口 / 折场）不可关闭。
+- `BeatResult.outcome` 三态：`settled` / `silent`（全成功但没人开口）/ `failed`（有人调用失败）；`BeatResult.called` 记录本拍被叫到的人。
+- 人物的 claim 带收件人 `to`：NPC 之间可以互相点名，`to` 写进 journal，成为下一拍自走的依据。
+- 自走注意力预算 k=2：只叫被指向者 + 最热的一人，玩家不占名额、不产生 claim；显式 `BeatInput.selfAdvance` 开关。
+- 旁白连续性：自走序列里的 `NarrationInput.sincePlayer` 只写增量，不重描现场、不收尾。
+- 客户端自走循环与「继续」：打字即暂停（暂停不等于中止），继续只关软停、不产生 claim。
+- 裁判新增 `driveHits` 规则（满足 −0.2 / 阻碍 +0.2）与 `driveHits/beat` 指标（体检表与作者壳）。
+- `experiment-multi-round` 记录 `called`，可按拍核对自走是否真的只叫了 k=2。
+
+### Changed
+- 一拍 = 一次发言 = 一次结算 = 一条 journal：玩家输入不再定义拍的边界，多轮改由多拍表达。
+- `suggester` 只在交还控制权的那一拍跑（提示必须对应你能行动的那一刻）。
+- `BeatResult` 的 `notes` 区分“没有人主张”与“被叫到的人都失败了”，不再互相覆盖。
+
+### Fixed
+- `split()` 把空 outward 当成解析失败，导致 `silent` 永不成立。
+- `addressee` 排除玩家，NPC 无法对玩家说话（软停因此几乎不可能触发）。
+- k=2 只写了文档、从未接线；现在由 `selfAdvance` 显式驱动。
+
+### Removed
+- 同拍多轮（`crossTalk`）：认知字段、提示分支与脚本三臂一并删除，实验脚本收敛成单臂基线。
+- `docs/research/` 全部文档：基线数字并入 `docs/design/backlog.md` 的指标表，产物只留 `data/experiment/`（不入库）。
 
 ## [v0.0.3] - 2026-11-28
 ### Note
