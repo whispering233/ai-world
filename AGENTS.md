@@ -86,7 +86,7 @@
 
 ## 别做的事
 
-- 不加 ECS、向量库、插件框架、storylet 运行时（已冻结：3 次重复测不出收益，见 `docs/design/backlog.md` 与 `docs/research/storylet-probe.md` §18）。
+- 不加 ECS、向量库、插件框架、storylet 运行时（已冻结：3 次重复测不出收益，见 `docs/design/backlog.md`）。
 - 不提前抽公共层：两个调用点之前不抽象。
 - 不加没人要的配置项与开关。
 - 不在 `docs/` 里保留历史实现记录或任务卡语义。

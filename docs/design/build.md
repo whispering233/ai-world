@@ -124,7 +124,7 @@ node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-ty
 pnpm experiment:multi-round -- --beats 20 --tag baseline-2x --force
 ```
 
-单臂（baseline）：只跑当前生产路径，产物在 `data/experiment/<tag>/baseline/`，`report.md` 是汇总与样本；`backlog.md` §4 那张基线表就是它跑出来的。设计与指标见 [../research/multi-agent-architectures.md](../research/multi-agent-architectures.md) §6。
+单臂（baseline）：只跑当前生产路径，产物在 `data/experiment/<tag>/baseline/`，`report.md` 是汇总与样本；指标定义见 `scripts/experiment-multi-round.ts` 顶部的 `BeatMetrics`。
 
 ## 7. 常见故障
 

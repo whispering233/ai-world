@@ -2,7 +2,7 @@
  * 实验指标里的冲突检测（纯函数，不属于生产路径）。
  *
  * 一律走 `commit` 的真实结算顺序，只看真正失败的 op 与真正落账的 verdict；
- * 为什么不能用拍前持有核对总量，见 docs/research/conflict-detector.md §1。
+ * 为什么不能用拍前持有核对总量：拍前总量会把“先收后付”误报成双花，见 docs/design/40-time-and-loop.md。
  *
  * 指标口径：
  * - doubleSpend：`applied` 中 op 为 transfer/consume 且 `!result.ok` 的条数。
