@@ -3,17 +3,6 @@
 > 只放**未完成**的卡片；完成的卡片直接删除，历史在 `CHANGELOG.md` 与 git 记录里。
 > 设计口径进 `docs/design/*`，下一步候选进 [backlog.md](backlog.md) §5。
 
-### T01 背景字段与校验
-
-- **目标**：内容包里的 `background` 越界时（`premise` >300 字、任一地点描述 >200 字、描述键不在 `world.places` 里、`background` 不是对象），保存与加载都被拒并指出具体字段；不带 `background` 的包照常通过。
-- **改动范围**：`packages/core/src/content.ts`（`ContentPack.background` 类型、三个上限常量、`validatePack` 分支）、`packages/core/src/content.test.ts`；不改注入、不改 `World`、不改内容文件。
-- **依赖**：无
-- **验收**：
-  1. `pnpm test packages/core/src/content.test.ts` 全绿；新增 4 条错误用例（premise 301 / 地点描述 201 / 键不在 places / background 非对象）与 1 条合法 background 通过用例
-  2. `pnpm typecheck` 全绿（只加可选字段，现有调用方零改动）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/10-world-model.md §1.1`、`docs/db/schema.md §8`
-
 ### T02 背景注入链路
 
 - **目标**：玩家换到另一地点后的那一拍，人物与旁白的 prompt 里出现新地点卡、不再出现旧地点卡；裁判的 prompt 里没有任何 `premise` 或地点卡文本；提示器只有地点卡、没有 `premise`。

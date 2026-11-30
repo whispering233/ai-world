@@ -198,3 +198,52 @@ describe('两人的可区分性', () => {
     expect(ann.voice).not.toBe(doc.voice)
   })
 })
+
+describe('validatePack：background', () => {
+  it('合法 background 通过；空串与缺失同义', () => {
+    const ok: ContentPack = {
+      ...pack,
+      background: { premise: '禁酒令时期的西部小镇。', places: { saloon: '吧台在左手边，灯下有一圈潮气。' } },
+    }
+    expect(validatePack(ok)).toEqual([])
+    expect(validatePack({ ...pack, background: { premise: '   ', places: { saloon: '' } } })).toEqual([])
+  })
+
+  it('premise 超长报出实际字数', () => {
+    expect(validatePack({ ...pack, background: { premise: '雨'.repeat(301) } })).toEqual([
+      'background.premise 是 301 字，要求 ≤ 300',
+    ])
+  })
+
+  it('地点描述超长报出实际字数', () => {
+    expect(validatePack({ ...pack, background: { places: { saloon: '雨'.repeat(201) } } })).toEqual([
+      'background.places.saloon 是 201 字，要求 ≤ 200',
+    ])
+  })
+
+  it('描述键不在 world.places 里被拒：孤儿描述永远渲染不出来', () => {
+    expect(validatePack({ ...pack, background: { places: { 'back-alley': '一条没有登记的小巷。' } } })).toEqual([
+      '背景里的地点 back-alley 不在 places 里',
+    ])
+  })
+
+  it('background / places 不是对象、描述不是字符串时各报一条', () => {
+    expect(validatePack({ ...pack, background: 42 as unknown as ContentPack['background'] })).toEqual([
+      'background 必须是对象',
+    ])
+    expect(validatePack({ ...pack, background: { places: [] as unknown as Record<string, string> } })).toEqual([
+      'background.places 必须是对象',
+    ])
+    expect(validatePack({ ...pack, background: { places: { saloon: 42 as unknown as string } } })).toEqual([
+      'background.places.saloon 必须是字符串',
+    ])
+  })
+
+  it('canon 总长超过 600 字被拒（每条仍在 60 字内）', () => {
+    const width = (text: string): number => [...text.trim()].length
+    const canon = [...pack.canon]
+    while (canon.reduce((sum, line) => sum + width(line), 0) <= 600) canon.push('雨'.repeat(60))
+    const total = canon.reduce((sum, line) => sum + width(line), 0)
+    expect(validatePack({ ...pack, canon })).toEqual([`canon 总长是 ${total} 字，要求 ≤ 600`])
+  })
+})

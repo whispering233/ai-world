@@ -5,7 +5,7 @@
  * 因此不要求出现在 characters 里，只要求有一个位置。
  */
 import type { Character } from './character.ts'
-import type { EntId, ItemId, World } from './world.ts'
+import type { EntId, ItemId, PlaceId, World } from './world.ts'
 
 /**
  * 作者层人物：只含人写的字段。`experience` 是运行时状态，由 seedCharacters() 补空。
@@ -17,6 +17,16 @@ export interface ContentPack {
   title: string
   /** 首屏散文：只给玩家读，不进任何上下文；空串与缺失同义 */
   opening?: string
+  /**
+   * 作者层静态背景（见 docs/design/10-world-model.md §1.1）：只影响 prompt，不进账本、不参与 replay。
+   * `places` 的键必须在 `world.places` 里；空串与缺失同义。
+   */
+  background?: {
+    /** 世界基底：时代 / 地域 / 一条硬设定 / 基调；进人物 system 与旁白 user */
+    premise?: string
+    /** 地点卡：id → 空间与陈设的描述；只注入玩家当前所在的那个地点 */
+    places?: Record<PlaceId, string>
+  }
   /** 一两句现场描述：拼在 sceneText 之前，进人物/裁判/旁白上下文；空串与缺失同义 */
   scene?: string
   world: World
@@ -42,8 +52,11 @@ export function seedCharacters(pack: ContentPack): Character[] {
 const CORE_MIN = 200
 const CORE_MAX = 400
 const CANON_MAX = 60
+const CANON_TOTAL_MAX = 600
 const OPENING_MAX = 600
 const SCENE_MAX = 160
+const PREMISE_MAX = 300
+const PLACE_DESC_MAX = 200
 
 function width(text: string): number {
   return [...text].length
@@ -125,6 +138,44 @@ export function validatePack(pack: ContentPack): string[] {
       if (typeof name !== 'string' || name.trim() === '') errors.push(`地点 ${place} 缺少显示名`)
     }
   }
+  // 背景是作者层散文：只影响 prompt，所以这里只管形状、键归属与字数。
+  // 空串与缺失同义：旧包没有这个字段，作者把输入框清空也不该被拒。
+  const background: unknown = pack.background
+  if (background !== undefined) {
+    if (!isRecord(background)) errors.push('background 必须是对象')
+    else {
+      const premise = background['premise']
+      if (premise !== undefined) {
+        if (typeof premise !== 'string') errors.push('background.premise 必须是字符串')
+        else {
+          const premiseWidth = width(premise.trim())
+          if (premiseWidth > PREMISE_MAX) {
+            errors.push(`background.premise 是 ${premiseWidth} 字，要求 ≤ ${PREMISE_MAX}`)
+          }
+        }
+      }
+      const backgrounds = background['places']
+      if (backgrounds !== undefined) {
+        if (!isRecord(backgrounds)) errors.push('background.places 必须是对象')
+        else {
+          for (const [place, desc] of Object.entries(backgrounds)) {
+            // 孤儿描述永远渲染不出来：键不在白名单就当场拒，不让它静默躺着
+            if (isRecord(pack.world.places) && !(place in pack.world.places)) {
+              errors.push(`背景里的地点 ${place} 不在 places 里`)
+            }
+            if (typeof desc !== 'string') {
+              errors.push(`background.places.${place} 必须是字符串`)
+              continue
+            }
+            const descWidth = width(desc.trim())
+            if (descWidth > PLACE_DESC_MAX) {
+              errors.push(`background.places.${place} 是 ${descWidth} 字，要求 ≤ ${PLACE_DESC_MAX}`)
+            }
+          }
+        }
+      }
+    }
+  }
   for (const [ent, bag] of Object.entries(ledger.holds)) {
     if (!(ent in at)) errors.push(`holds 里的实体 ${ent} 不在 ledger.at 里`)
     for (const [item, n] of Object.entries(bag)) {
@@ -172,6 +223,9 @@ export function validatePack(pack: ContentPack): string[] {
     if (canonWidth === 0) errors.push(`canon 第 ${i + 1} 条为空`)
     else if (canonWidth > CANON_MAX) errors.push(`canon 第 ${i + 1} 条是 ${canonWidth} 字，要求 ≤ ${CANON_MAX}`)
   })
+  // 单条上限挡不住“很多条短规则”把裁判的规则段拉长；总长是背景段成本的另一半
+  const canonTotal = pack.canon.reduce((sum, line) => sum + width(line.trim()), 0)
+  if (canonTotal > CANON_TOTAL_MAX) errors.push(`canon 总长是 ${canonTotal} 字，要求 ≤ ${CANON_TOTAL_MAX}`)
 
   return errors
 }
