@@ -95,6 +95,38 @@ describe('渲染提示词：已落账 / 未成立', () => {
   })
 })
 
+describe('渲染提示词：只写本拍有变化的东西', () => {
+  it('规则 9 只管本拍结果里出现过的人、物、陈设', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate(input())
+    const system = seen[0]?.system ?? ''
+    expect(system).toContain(
+      '9. 只写这一拍有变化的东西：本拍结果里没有出现的人、物、陈设一律不写——不补“谁的手还按在哪”“雨还在下”“灯还亮着”这类没有变化的状态，也不把全场再清点一遍。',
+    )
+  })
+
+  it('规则 3 把补细节收窄到本拍已出现的人与物', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate(input())
+    const system = seen[0]?.system ?? ''
+    expect(system).toContain('3. 补动作的细节、语气、光照可以，但只能是本拍已经出现的人与物；这些细节只是传闻，不是事实。')
+    // 旧的宽口径不得残留：补细节不再是无条件的
+    expect(system).not.toContain('3. 补光照、动作、语气可以；')
+  })
+
+  it('规则 5/6/7/8 的措辞逐字未变', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate(input())
+    const system = seen[0]?.system ?? ''
+    expect(system).toContain('5. 一拍的独立人物段落最多两段；其余已落账的动作并进背景，不要一人一段。')
+    expect(system).toContain('6. 每个 [已落账] 的动作都必须在正文里至少出现一次，哪怕只是一句背景。')
+    expect(system).toContain('7. 按给出的顺序写，不要逐条复述：不要一个动作一段。')
+    expect(system).toContain(
+      '8. 连续段落：如果这一拍不是玩家刚开口的那一拍（提示会说明是第几段），只写这一拍新增的变化——不要重新描写现场、不要总结全局、不要收尾。你也不知道后面还有没有一段，所以不要写“这一夜就这样过去了”这类收束句。',
+    )
+  })
+})
+
 describe('渲染提示词：连续段落（决策 #57）', () => {
   it('玩家那一拍（sincePlayer 0）不加连续段落提示', async () => {
     const { narrator, seen } = capture()
