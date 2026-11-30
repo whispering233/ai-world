@@ -11,7 +11,7 @@ import { fallbackPassage, type Narrator } from './narrate.ts'
 import { commit, type Claim, type Referee, type RefereeOutput, type Verdict } from './referee.ts'
 import { appendBeat, contextOf, fold, foldReason, openScene, type FoldMaterial, type Scene } from './scene.ts'
 import type { BeatTelemetry, Store } from './store.ts'
-import { autoStop, type StopDecision } from './stop.ts'
+import { autoStop, shouldStop, type StopDecision } from './stop.ts'
 import type { SuggestInput, Suggester } from './suggest.ts'
 import type { EntId, Fact, World } from './world.ts'
 
@@ -332,10 +332,16 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     { place, clock: clockAfter, tokens: scene.tokens },
   )
   const stop = autoStop({ claims, player: input.player, folded: foldReasonNow !== undefined, spoke: true })
+  // 空对象不带出去：`stop` 缺省就是“可以继续”，调用方不必区分 {} 与 undefined
+  const stopOrUndefined = stop.soft === undefined && stop.hard === undefined ? undefined : stop
 
   // 动作提示与旁白并行（50 §2）：输入只有玩家可见的东西，失败只丢提示，不影响正文与账本。
+  // 只在交还控制权的那一拍跑（决策 #57）：中间自走拍给的提示对应的是已经过去的现场。
   // 先发起再 await 旁白，两者才真的同时跑；等旁白写完才开始就会白等一遍模型。
-  const suggested = deps.suggester === undefined ? undefined : suggestHints(deps.suggester, suggestInput(input, world, out), leakIds(input, world))
+  const suggested =
+    deps.suggester === undefined || !shouldStop(stop, false)
+      ? undefined
+      : suggestHints(deps.suggester, suggestInput(input, world, out), leakIds(input, world))
 
   let passage = ''
   let narrationFailed = false
@@ -412,7 +418,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     passage,
     journalSeq: entry.seq,
     outcome: 'settled',
-    stop,
+    ...(stopOrUndefined === undefined ? {} : { stop: stopOrUndefined }),
     committedClaims: applied.filter((a) => a.committed).map((a) => a.claimId),
     ...(hints === undefined ? {} : { hints }),
     notes: [...degraded, ...notes, ...narrationNotes, ...projectionNotes],

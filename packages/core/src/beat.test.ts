@@ -1222,19 +1222,48 @@ describe('runBeat：动作提示', () => {
 
   const HINTS = ['问安账本的事', '把杯子推回柜台', '看一眼地窖门']
 
+  /** 软停的一拍：有人对玩家说话 → 交还控制权 → 才该给提示（决策 #57）。 */
+  function stopping(store: Store, verdicts: RefereeOutput[] = []): BeatInput {
+    const input = base(store, verdicts)
+    input.names = { player: '你', ann: '安' }
+    input.deps.cognition = createStubCognition([
+      JSON.stringify({ inner: '', outward: '你过来。', to: '你' }),
+      JSON.stringify({ inner: '', outward: '嗯。' }),
+    ])
+    return input
+  }
+
   it('带 suggester 时 result.hints 与 passage.hints 一致，并落盘', async () => {
     const store = tmpStore()
-    const input = base(store, [settled])
+    const input = stopping(store, [settled])
     input.playerClaim = '我把银元放在柜台上。'
     const r = await runBeat({ ...input, deps: { ...input.deps, suggester: createStubSuggester([JSON.stringify({ hints: HINTS })]) } })
 
+    expect(r.stop).toEqual({ soft: 'addressed' })
     expect(r.hints).toEqual(HINTS)
     expect(store.readPassage()[0]?.hints).toEqual(HINTS)
   })
 
+  it('中间自走拍（没有停止信号）不跑提示：那提示对应的是已经过去的现场', async () => {
+    const store = tmpStore()
+    let called = 0
+    const suggester = {
+      suggest: () => {
+        called += 1
+        return Promise.resolve({ hints: HINTS, notes: [] })
+      },
+    }
+    // 没人对玩家说话 → 软停不成立 → 世界会继续走，这一拍不该生成提示
+    const r = await runBeat({ ...base(store, [settled]), deps: { ...base(store, [settled]).deps, suggester } })
+
+    expect(r.stop).toBeUndefined()
+    expect(called).toBe(0)
+    expect(r).not.toHaveProperty('hints')
+  })
+
   it('suggester 抛错时这一拍照常落账，只是没有提示', async () => {
     const store = tmpStore()
-    const input = base(store, [settled])
+    const input = stopping(store, [settled])
     input.playerClaim = '我把银元放在柜台上。'
     const suggester = { suggest: () => Promise.reject(new Error('ETIMEDOUT')) }
     const r = await runBeat({ ...input, deps: { ...input.deps, suggester } })
@@ -1248,7 +1277,7 @@ describe('runBeat：动作提示', () => {
 
   it('不传 suggester：没有提示，也不留 note（CLI 试玩器不传）', async () => {
     const store = tmpStore()
-    const input = base(store, [settled])
+    const input = stopping(store, [settled])
     input.playerClaim = '我把银元放在柜台上。'
     const r = await runBeat(input)
 
@@ -1258,7 +1287,7 @@ describe('runBeat：动作提示', () => {
 
   it('与旁白并行：两边都发起之后才等结果', async () => {
     const store = tmpStore()
-    const input = base(store, [settled])
+    const input = stopping(store, [settled])
     input.playerClaim = '我把银元放在柜台上。'
     const gates: (() => void)[] = []
     let started = 0
@@ -1289,7 +1318,7 @@ describe('runBeat：动作提示', () => {
 
   it('含 id 或引擎词的提示被丢掉，并在 notes 里留痕', async () => {
     const store = tmpStore()
-    const input = base(store, [settled])
+    const input = stopping(store, [settled])
     input.playerClaim = '我把银元放在柜台上。'
     const hints = ['问 ann 账本的事', '看 ledger 一眼', '看一眼地窖门']
     const r = await runBeat({
@@ -1305,7 +1334,7 @@ describe('runBeat：动作提示', () => {
 
   it('地点 id 也算 id：提示里出现 saloon 会被丢掉', async () => {
     const store = tmpStore()
-    const input = base(store, [settled])
+    const input = stopping(store, [settled])
     input.playerClaim = '我把银元放在柜台上。'
     const hints = ['回 saloon 去看看', '问 ann 账本的事', '看一眼地窖门']
     const r = await runBeat({
@@ -1321,7 +1350,7 @@ describe('runBeat：动作提示', () => {
 
   it('输入只有玩家可见的数据：没有别人的原话、没有感知以外的东西', async () => {
     const store = tmpStore()
-    const input = base(store, [
+    const input = stopping(store, [
       {
         order: ['ann'],
         verdicts: [verdict('p0', [], 1), verdict('ann0', [], 1), verdict('doc0', [], 1)],

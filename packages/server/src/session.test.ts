@@ -97,7 +97,7 @@ function stubLlm(overrides: Partial<Record<ChatRequest['role'], (req: ChatReques
             ? narration
             : req.role === 'suggest'
               ? JSON.stringify({ hints })
-              : JSON.stringify({ inner: '', outward: '安看了你一眼。' })
+              : JSON.stringify({ inner: '', outward: '安看了你一眼。', to: '你' })
       return { text, toolCalls: [], inputTokens: 10, outputTokens: 5, model: `stub/${req.role}`, cost: 0.01, retries: 1 }
     },
   }
