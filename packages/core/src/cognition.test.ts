@@ -72,35 +72,6 @@ describe('createCognition：显示名', () => {
   })
 })
 
-describe('createCognition：crossTalk 第二轮', () => {
-  it('prompt 含其他人的公开输出与自己的草稿，不要求他人 inner', async () => {
-    const seen: ChatRequest[] = []
-    const llm = {
-      async chat(req: ChatRequest) {
-        seen.push(req)
-        return {
-          text: JSON.stringify({ inner: '听着', outward: '我改口了' }),
-          toolCalls: [],
-          inputTokens: 0,
-          outputTokens: 0,
-          model: 'faux/cognition',
-        }
-      },
-    }
-    const req = input({
-      crossTalk: {
-        self: '我先把杯子推过去',
-        others: [{ actor: 'doc', text: '医生抬了下眼' }],
-      },
-    })
-    await createCognition(llm).think(req)
-    const prompt = seen[0]?.messages[0]?.content ?? ''
-    expect(prompt).toContain('医生抬了下眼')
-    expect(prompt).toContain('我先把杯子推过去')
-    expect(prompt).toContain('你可以坚持、补充、改口或沉默')
-  })
-})
-
 describe('createStubCognition：收件人', () => {
   it('to 原样带出（显示名，不在这一步解析）', async () => {
     const script = JSON.stringify({ inner: '', outward: '你听见了？', to: '安' })

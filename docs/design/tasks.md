@@ -7,14 +7,6 @@
 
 ---
 
-## 卡 9：删掉同拍多轮（`crossTalk`）
-
-- **目标**：删掉一个"对谁都没发生过"的发言轮。新模型不允许它存在。
-- **范围**：`packages/core/src/cognition.ts`（字段 + `buildPrompt` 分支 + 测试）、`scripts/experiment-multi-round.ts`（臂与报告行）。
-- **验收**：`rg crossTalk` 无命中；类型检查绿；脚本单臂能跑出 `data/experiment/<tag>/baseline/`。
-- **依据**：40 §9、docs-map 与 research 的状态注。
-- **回滚**：`git revert`。
-
 ## 卡 10：20 拍回归基线
 
 - **目标**：给这套模型第一次可对照的数字。

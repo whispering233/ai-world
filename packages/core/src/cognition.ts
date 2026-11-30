@@ -1,22 +1,14 @@
 /**
  * 人物单次调用（见 docs/design/30-cognition.md §2–§4）：一次调用进出，无阶段、无中间产物。
  *
- * `CognitionInput.crossTalk` 允许一拍内第二次调用，但那只走 `scripts/` 的实验路径
- * （docs/research/multi-round-experiment.md），且 pilot 结论不支持默认开启——
- * 生产路径仍是一次调用。
+ * `CognitionInput` 只有一次调用：多轮由多拍表达（一拍 = 一次发言 = 一次结算），
+ * 不在一拍里塞第二次调用——那样中间轮“对谁都没发生过”，也不能进 journal。
  *
  * 只管"想"：拿 llm 换一段 inner/outward，把 outward 记为一条 seen、inner 记为一条 thought。写账本、判 self 闸、动 heat 都不在这里。
  */
 import { recall, type Character, type Experience } from './character.ts'
 import { createFauxLlm, type Llm } from './llm.ts'
 import { tryParseModelJson } from './model-json.ts'
-
-export interface CrossTalk {
-  /** 自己刚才的公开输出（只含 outward，不含 inner） */
-  self?: string
-  /** 其他角色本拍已经公开的输出（只含 outward，不含 inner） */
-  others: { actor: string; text: string }[]
-}
 
 export interface CognitionInput {
   character: Character
@@ -28,8 +20,6 @@ export interface CognitionInput {
   now: number
   /** 上一拍的后果，用于“被拒绝后的反应” */
   lastVerdict?: { ok: boolean; reason?: string }
-  /** 实验用：一拍内第二轮，看到其他人的公开输出后再说一次。缺省 = 单次调用。 */
-  crossTalk?: CrossTalk
 }
 
 export interface CognitionOutput {
@@ -111,19 +101,9 @@ function buildSystem(ch: Character, canon: string[], now: number, names?: Record
 
 function buildPrompt(input: CognitionInput): string {
   const v = input.lastVerdict
-  let outcome: string | undefined
-  if (v) {
-    if (v.ok) outcome = '你的举动被接受了'
-    else outcome = `你的举动被拒绝了${v.reason ? `（${v.reason}）` : ''}`
-  }
-  const base = outcome ? `${input.sceneText}\n\n上一拍的结果：${outcome}` : input.sceneText
-  if (!input.crossTalk) return base
-
-  const others = input.crossTalk.others.map((o) => `- ${input.names?.[o.actor] ?? o.actor}：${o.text}`).join('\n')
-  const blocks = [base, `这一拍其他人已经公开说/做的：\n${others || '（没有）'}`]
-  if (input.crossTalk.self) blocks.push(`你刚才说/做的：${input.crossTalk.self}`)
-  blocks.push('你可以坚持、补充、改口或沉默。')
-  return blocks.join('\n\n')
+  if (!v) return input.sceneText
+  const outcome = v.ok ? '你的举动被接受了' : `你的举动被拒绝了${v.reason ? `（${v.reason}）` : ''}`
+  return `${input.sceneText}\n\n上一拍的结果：${outcome}`
 }
 
 export function createCognition(llm: Llm): Cognition {
