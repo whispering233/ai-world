@@ -34,6 +34,7 @@
 | :--- | :--- |
 | [multi-agent-architectures.md](research/multi-agent-architectures.md) | 多 Agent 编排架构对比、Super-agent / Claude Code Teams / Orca·Herdr，及 ai-world 保留裁判的理由 |
 | [multi-round-experiment.md](research/multi-round-experiment.md) | 同拍多轮对话 pilot 的证据留档：三臂回声率、成本、硬冲突；该形态已被「一拍 = 一次发言」取代 |
+| [auto-advance.md](research/auto-advance.md) | 自走拍基线（8 回合）：自走长度双峰、每回合 2.5 拍、软停 2/120、`driveHits` 仍为 0 |
 | [world-baseline.md](research/world-baseline.md) | 20 拍世界基线：物质流、时间钉死、知识通胀、名字泄漏与探针说明 |
 | [cache-prefix.md](research/cache-prefix.md) | cognition 前缀顺序与 6 拍缓存计量（cacheRead/cacheWrite），以及不能宣称的结论 |
 | [t2t3-smoke.md](research/t2t3-smoke.md) | T2/T3 合并后的 10 拍 smoke：拍速、no_rate、空结果、两个冲突的口径，以及对 T4/T5 的输入 |

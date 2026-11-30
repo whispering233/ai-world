@@ -27,6 +27,7 @@ import { readonlyPiCredentials } from '@ai-world/core'
 import { commit, createLlmReferee, type Claim, type Verdict } from '@ai-world/core'
 import { openScene, type FoldMaterial, type Scene } from '@ai-world/core'
 import { openStore } from '@ai-world/core'
+import type { StopDecision } from '@ai-world/core'
 import { seedCharacters } from '@ai-world/core'
 import { loadContentPack, STARTER_TOWN_PATH } from '@ai-world/content'
 import type { Character, EntId, World } from '@ai-world/core'
@@ -48,6 +49,8 @@ interface UsageTotals {
 interface BeatMetrics {
   arm: Arm
   beat: number
+  /** true = 这一拍是自走拍（没有玩家主张） */
+  auto?: boolean
   clockBefore: number
   clockAfter: number
   wallMs: number
@@ -114,9 +117,12 @@ function arg(name: string, fallback: string): string {
   return value && !value.startsWith('--') ? value : fallback
 }
 
+const CFG = resolveModelConfig()
 const BEATS = Math.max(1, Math.min(40, Number(arg('--beats', '20')) || 20))
 const MODE = arg('--mode', 'baseline')
 const TAG = arg('--tag', `run-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+/** 一次回合最多自走几拍：与 `config/models.json` 的 `autoAdvance.maxBeats` 同源（缺省 3）。 */
+const MAX_ADVANCE = Math.max(1, Math.min(12, Number(arg('--max-advance', String(CFG.autoAdvance.maxBeats))) || 3))
 const DATA_ROOT = arg('--data', 'data/experiment')
 const FORCE = process.argv.includes('--force')
 /** 可选长动作探针：默认不加，避免短对话基线的 clock 被一次睡眠改写。 */
@@ -210,6 +216,9 @@ function summaryOf(metrics: readonly BeatMetrics[]): {
   moveConflicts: number
   physConflicts: number
   hintBeats: number
+  /** 玩家拍数 / 自走拍数：回合长度 = 自走拍 / 玩家拍 */
+  playerBeats: number
+  autoBeats: number
   focusByTarget: Record<EntId, number>
 } {
   const usage = zeroUsage()
@@ -269,6 +278,8 @@ function summaryOf(metrics: readonly BeatMetrics[]): {
     moveConflicts,
     physConflicts,
     hintBeats,
+    playerBeats: metrics.filter((m) => m.auto !== true).length,
+    autoBeats: metrics.filter((m) => m.auto === true).length,
     focusByTarget,
   }
 }
@@ -299,6 +310,8 @@ function report(
     lines.push(`| ${label} | ${arms.map((a) => String(fn(a.summary))).join(' | ')} |`)
   }
   row('拍数', (s) => s.beats)
+  row('玩家拍 / 自走拍', (s) => `${s.playerBeats} / ${s.autoBeats}`)
+  row('每回合自走拍', (s) => (s.playerBeats === 0 ? '-' : (s.autoBeats / s.playerBeats).toFixed(2)))
   row('时钟推进（分钟）', (s) => s.clockAdvance)
   row('墙钟总耗时', (s) => `${(s.wallMs / 1000).toFixed(1)}s`)
   row('每拍均耗时', (s) => `${(s.wallMs / Math.max(1, s.beats) / 1000).toFixed(1)}s`)
@@ -387,7 +400,85 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
   const metrics: BeatMetrics[] = []
   const beatSamples: BeatSample[] = []
 
+  /** 拍号：玩家拍与自走拍共用一个递增序号（成长闸的稀缺窗口按它算）。 */
+  let beatIndex = 0
+  /** 上一拍的停止信号：软停/硬停都不再往下请求（40 §8） */
+  let lastStop: StopDecision | undefined
+
+  /** 自走拍：与玩家拍同一条 `runBeat`，只是没有玩家主张（40 §3.2）。 */
+  async function runAutoBeat(): Promise<void> {
+    beatIndex += 1
+    const clockBefore = world.ledger.clock
+    const usageStart = samples.length
+    const t0 = performance.now()
+    const r = await runBeat({
+      world,
+      scene,
+      characters,
+      player,
+      beatIndex,
+      sceneText: describeScene(world),
+      canon: pack.canon,
+      names: pack.names,
+      items: pack.items,
+      aliases: pack.aliases,
+      deps,
+    })
+    const wallMs = Math.round(performance.now() - t0)
+    const entry = r.journalSeq > 0 ? store.readJournal().find((e) => e.seq === r.journalSeq) : undefined
+    const claims = entry?.claims ?? []
+    const order = entry?.order ?? []
+    const verdicts = entry?.verdicts ?? []
+    const conflicts = detectConflicts(world, order, verdicts)
+    const m: BeatMetrics = {
+      arm,
+      beat: beatIndex,
+      auto: true,
+      clockBefore,
+      clockAfter: r.world.ledger.clock,
+      wallMs,
+      usage: usageOf(samples.slice(usageStart)),
+      claims: claims.length,
+      npcClaims: claims.filter((c) => c.actor !== player).length,
+      verdicts: verdicts.length,
+      no: verdicts.filter((v) => !v.ok).length,
+      ok: verdicts.filter((v) => v.ok).length,
+      empty: verdicts.filter((v) => v.ok && v.deltas.length === 0).length,
+      long: verdicts.filter((v) => v.ok && v.deltas.length === 0 && v.duration >= 240).length,
+      ops: opCounts(verdicts),
+      failedOps: failedOpsOf(world, order, verdicts),
+      hardConflicts: conflicts.hard,
+      doubleSpend: conflicts.doubleSpend,
+      conflictDetails: conflicts.details,
+      moveConflicts: conflicts.move,
+      physConflicts: conflicts.phys,
+      passageChars: r.passage.length,
+      newFacts: verdicts.filter((v) => v.ok).flatMap((v) => v.deltas.filter((d) => d.op === 'fact').map((d) => (d.op === 'fact' ? d.text : ''))),
+      hints: r.hints ?? [],
+    }
+    metrics.push(m)
+    appendFileSync(join(dir, 'metrics.jsonl'), `${JSON.stringify(m)}\n`)
+
+    world = r.world
+    characters = r.characters
+    scene = r.scene
+    if (r.folded) {
+      scene = openScene({
+        id: `s${beatIndex + 1}`,
+        place: world.ledger.at[player] ?? 'saloon',
+        clock: world.ledger.clock,
+        participants,
+      })
+    }
+    lastStop = r.stop
+    console.log(
+      `[${arm}] ${beatIndex} 自走 ${fmt(world.ledger.clock)} ${(wallMs / 1000).toFixed(1)}s` +
+        ` claims=${m.claims} stop=${lastStop === undefined ? '-' : (lastStop.hard ?? lastStop.soft ?? '-')}`,
+    )
+  }
+
   for (let beat = 1; beat <= BEATS; beat += 1) {
+    beatIndex += 1
     const autoLine =
       LONG && beat === LONG_BEAT ? LONG_PROBE : (AUTO_LINES[(beat - 1) % AUTO_LINES.length] ?? '')
     const playerClaim = UNLOCK ? (UNLOCK_LINES[beat - 1] ?? '') : autoLine
@@ -401,7 +492,7 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
       scene,
       characters,
       player,
-      beatIndex: beat,
+      beatIndex,
       sceneText: describeScene(world),
       canon: pack.canon,
       names: pack.names,
@@ -433,7 +524,7 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
     const failedOps = failedOpsOf(world, res.order, res.verdicts)
     const m: BeatMetrics = {
       arm,
-      beat,
+      beat: beatIndex,
       clockBefore,
       clockAfter: res.world.ledger.clock,
       wallMs,
@@ -462,7 +553,7 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
 
     const npc = res.claims.filter((c) => c.actor !== player).map((c) => ({ actor: c.actor, text: c.text }))
     if ([1, Math.ceil(BEATS / 2), BEATS].includes(beat)) {
-      beatSamples.push({ beat, clock: res.world.ledger.clock, passage: res.passage, npc })
+      beatSamples.push({ beat: beatIndex, clock: res.world.ledger.clock, passage: res.passage, npc })
     }
 
     world = res.world
@@ -470,7 +561,7 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
     scene = res.scene
     if (res.folded) {
       scene = openScene({
-        id: `s${beat + 1}`,
+        id: `s${beatIndex + 1}`,
         place: world.ledger.at[player] ?? 'saloon',
         clock: world.ledger.clock,
         participants,
@@ -483,6 +574,15 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
         (FOCUS ? ` focus=${m.focusTarget === undefined ? '所有人' : (pack.names[m.focusTarget] ?? m.focusTarget)}` : '') +
         (res.notes.length ? ` notes=${res.notes.length}` : ''),
     )
+
+    // 自走：玩家一拍之后，世界自己往前走，直到软停/硬停或数满 maxBeats（40 §3.2）。
+    // 循环放在客户端这一侧：没有请求就没有拍。
+    lastStop = r.stop
+    let autoBeats = 0
+    while (autoBeats < MAX_ADVANCE && lastStop?.hard === undefined && lastStop?.soft === undefined) {
+      await runAutoBeat()
+      autoBeats += 1
+    }
   }
 
   store.close()
@@ -490,8 +590,6 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify({ arm, tag: TAG, beats: BEATS, summary, metrics }, null, 2))
   return { arm, summary, samples: beatSamples, dir }
 }
-
-const CFG = resolveModelConfig()
 
 async function main(): Promise<void> {
   if (MODE !== 'baseline') throw new Error(`--mode 只剩 baseline（当前 ${MODE}）：同拍多轮已删除，多轮改由多拍表达`)
