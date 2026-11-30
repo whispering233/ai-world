@@ -3,17 +3,6 @@
 > 只放**未完成**的卡片；完成的卡片直接删除，历史在 `CHANGELOG.md` 与 git 记录里。
 > 设计口径进 `docs/design/*`，下一步候选进 [backlog.md](backlog.md) §5。
 
-### T02 背景注入链路
-
-- **目标**：玩家换到另一地点后的那一拍，人物与旁白的 prompt 里出现新地点卡、不再出现旧地点卡；裁判的 prompt 里没有任何 `premise` 或地点卡文本；提示器只有地点卡、没有 `premise`。
-- **改动范围**：`packages/core/src/content.ts`（抽出 `presentLine(placeName, names)`，`sceneText` = 地点卡 + `presentLine`）、`packages/core/src/cognition.ts`（system 加 `premise`，位置在输出指令之后、`canon` 之前）、`packages/core/src/narrate.ts`（`NarrationInput.premise?` 独立字段，不走 `sceneText`）、`packages/core/src/beat.ts`（`BeatInput.premise?`；裁判 context 改为 `presentLine` + `describeLedger` + `contextOf`，不再用 `sceneText`）、`packages/server/src/session.ts`（传 `premise`）；对应测试 `content/beat/cognition/narrate/session`；不改作者壳、不改内容文件。
-- **依赖**：T01
-- **验收**：
-  1. `pnpm test` 全绿；`packages/server/src/session.test.ts` 里“在场只列人、不列陈设”的断言改到 cognition 采集的 `sceneText` 上（裁判已不含该行）
-  2. 新增 `runBeat` 级用例（capture `Llm`）：把玩家挪到 `street` 后，`cognition` 与 `narration` 的 system/user 含街道卡、不含酒馆卡；`referee` 的 system 与 user 都不含两张卡与 `premise`
-- **回滚**：`git revert <sha>`；回滚后 `sceneText` 回到只有作者 `scene` 的旧语义
-- **参考**：`docs/design/10-world-model.md §1.1`、`docs/design/30-cognition.md §6`、`docs/design/50-llm.md §10.2`
-
 ### T03 旧字段收口与内容迁移
 
 - **目标**：类型与内容里不再有 `scene` / `ambient`；`World` 只剩 `ledger` / `facts` / `places`；`content/` 下每个包都通过校验，且两包各有 `premise` 与逐地点描述、`canon` 不再包含可被账本推翻的状态句。

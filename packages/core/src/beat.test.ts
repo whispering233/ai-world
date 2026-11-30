@@ -1512,3 +1512,33 @@ describe('runBeat：聚焦（对谁说）', () => {
     expect(r.notes.some((n) => n.includes('聚焦'))).toBe(false)
   })
 })
+
+describe('runBeat：背景散文不进裁判', () => {
+  it('裁判的现场只有地点行 + 账本切片；地点卡与 premise 一个都不进', async () => {
+    const store = tmpStore()
+    const input = base(store, [])
+    let context = ''
+    const judge: Referee = {
+      async judge({ claims, context: ctx }) {
+        context = ctx
+        return {
+          order: [],
+          verdicts: claims.map((c) => ({ claimId: c.id, actor: c.actor, ok: true, deltas: [], duration: 1 })),
+          observations: {},
+          driveHits: [],
+        }
+      },
+    }
+    const result = await runBeat({
+      ...input,
+      sceneText: '地点卡标记：吧台在左手边。\n酒馆：你、安、道森医生在场。',
+      premise: '世界基底标记：禁酒令时期。',
+      names: { player: '你', ann: '安', doc: '道森医生' },
+      deps: { ...input.deps, referee: judge },
+    })
+    expect(result.outcome).toBe('settled')
+    expect(context).toContain('酒馆：你、安、道森医生在场。')
+    expect(context).not.toContain('地点卡标记')
+    expect(context).not.toContain('世界基底标记')
+  })
+})

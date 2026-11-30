@@ -7,6 +7,7 @@
 import { calledActors, selfAdvanceActors } from './clock.ts'
 import { applyDriveHit, canWriteSelf, remember, selfInWindow, type Character, type Experience } from './character.ts'
 import type { Cognition } from './cognition.ts'
+import { presentLine } from './content.ts'
 import { fallbackPassage, type Narrator } from './narrate.ts'
 import { commit, type Claim, type Referee, type RefereeOutput, type Verdict } from './referee.ts'
 import { appendBeat, contextOf, fold, foldReason, openScene, type FoldMaterial, type Scene } from './scene.ts'
@@ -45,8 +46,10 @@ export interface BeatInput {
   player: EntId
   /** 本拍是这一局的第几拍（1 起）；只用于成长闸的稀缺窗口 */
   beatIndex: number
-  /** 场景的静态描述（装配时拼好的那一段） */
+  /** 场景的静态描述（装配时拼好的那一段：当前地点卡 + 在场者） */
   sceneText: string
+  /** 世界基底（作者层）：只给人物与旁白，裁判不拿 */
+  premise?: string
   canon: readonly string[]
   /** 人物显示名：id → 名字；缺省时正文/prompt 回退 id */
   names?: Record<EntId, string>
@@ -198,6 +201,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
         const res = await deps.cognition.think({
           character: ch,
           sceneText: sceneFor(ent),
+          ...(input.premise ? { premise: input.premise } : {}),
           canon: [...input.canon],
           now: clock,
           ...(input.names ? { names: input.names } : {}),
@@ -261,13 +265,23 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     }
   }
 
+  // 裁判只看结构：地点行 + 账本切片 + 玩家的场景追加。
+  // `sceneText` 里的地点卡与 `premise` 是给“说话的角色”的散文，不进判定（决策 #58）。
+  const refereePlace = input.world.places[input.scene.place] ?? input.scene.place
+  const peopleHere = [...new Set([input.player, ...characters.keys()])]
+    .filter((ent) => input.world.ledger.at[ent] === input.scene.place)
+    .map((ent) => input.names?.[ent] ?? ent)
   let out: RefereeOutput
   try {
     out = await deps.referee.judge({
       clock,
       claims,
       canon: input.canon,
-      context: [input.sceneText, describeLedger(input.world, present, { names: input.names, items: input.items, aliases: input.aliases, withIds: true }), contextOf(input.scene, input.player)]
+      context: [
+        presentLine(refereePlace, peopleHere),
+        describeLedger(input.world, present, { names: input.names, items: input.items, aliases: input.aliases, withIds: true }),
+        contextOf(input.scene, input.player),
+      ]
         .filter(Boolean)
         .join('\n'),
     })
@@ -377,6 +391,7 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
       clockBefore: clock,
       clockAfter,
       sceneText: input.sceneText,
+      ...(input.premise ? { premise: input.premise } : {}),
       events: narratorEvents,
       sincePlayer: scene.sincePlayer,
     })

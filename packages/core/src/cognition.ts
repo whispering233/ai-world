@@ -13,6 +13,8 @@ import { tryParseModelJson } from './model-json.ts'
 export interface CognitionInput {
   character: Character
   sceneText: string
+  /** 世界基底（作者层）：只进 system 的稳定段；缺省不注入 */
+  premise?: string
   canon: string[]
   /** 人物显示名：id → 名字；缺省时 prompt 回退 id */
   names?: Record<string, string>
@@ -77,9 +79,9 @@ function split(text: string): CognitionOutput {
   }
 }
 
-function buildSystem(ch: Character, canon: string[], now: number, names?: Record<string, string>): string {
+function buildSystem(ch: Character, canon: string[], now: number, names?: Record<string, string>, premise?: string): string {
   const label = (id: string): string => names?.[id] ?? id
-  // 缓存按前缀匹配：core/voice/输出指令是稳定段，必须排在 canon 与易变状态之前。
+  // 缓存按前缀匹配：core/voice/输出指令/世界基底是稳定段，必须排在 canon 与易变状态之前。
   const parts: string[] = []
   if (ch.core) parts.push(`你是什么样的人（不能违背）：\n${ch.core}`)
   if (ch.voice) parts.push(`说话方式：${ch.voice}`)
@@ -90,6 +92,7 @@ function buildSystem(ch: Character, canon: string[], now: number, names?: Record
     '行动前先看现场：账本现状、你手上和眼前的东西、门/灯/盖子的状态。现场与你的记忆或摘要冲突时，以现场为准，不要碰已经不在原处的东西。',
     '不要每拍重复同一个习惯动作、口头禅或句式；只有它在这一拍有分量时才写。',
   )
+  if (premise !== undefined && premise.trim() !== '') parts.push(`世界背景：\n${premise.trim()}`)
   if (canon.length) parts.push(`世界设定：\n${canon.map((c) => `- ${c}`).join('\n')}`)
   if (ch.drives.length) parts.push(`此刻的冲动：\n${ch.drives.map((d) => `- ${d.text}（热度 ${d.heat}）`).join('\n')}`)
   const beliefs = Object.entries(ch.beliefs)
@@ -111,7 +114,7 @@ export function createCognition(llm: Llm): Cognition {
     async think(input) {
       const res = await llm.chat({
         role: 'cognition',
-        system: buildSystem(input.character, input.canon, input.now, input.names),
+        system: buildSystem(input.character, input.canon, input.now, input.names, input.premise),
         messages: [{ role: 'user', content: buildPrompt(input) }],
       })
       const output = split(res.text)

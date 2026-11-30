@@ -231,22 +231,31 @@ export function validatePack(pack: ContentPack): string[] {
 }
 
 /**
- * 场景的静态描述：作者写的现场 + 当前地点的在场者。
+ * 现场行：「地点：在场者」。人物、旁白、提示器与裁判共用这一条格式，不各自拼串。
+ *
+ * 只拼人名：门 / 灯 / 柜台这类陈设由 `describeLedger` 表达，不算“在场者”。
+ */
+export function presentLine(placeName: string, names: readonly string[]): string {
+  return `${placeName}：${names.join('、')}在场。`
+}
+
+/**
+ * 发言角色看到的现场：当前地点卡 + 当前地点的在场者。
  *
  * 服务端与 `scripts/play.ts` 喂的是**同一个消费点**（`BeatInput.sceneText`），所以只有这一份实现；
  * 试玩器因此与服务端同源，它的体检表数字才能代表服务端行为。
  *
+ * **地点卡按当前地点整体替换**：没写卡的地点就是没有描述，不回退到别处文字。
+ * 裁判不拿这份文本（它只看 `presentLine` + 账本切片，见 docs/design/10-world-model.md §1.1）。
+ *
  * **含玩家自己**：这回答的是“屋子里有谁”，不是“你能跟谁说话”——后者是
  * `beat.ts` 的 `suggestInput.here`，那里必须排除玩家。
- * 只列人：账本里还有门、灯、柜台这类非人实体（docs/design/10-world-model.md §10），
- * 它们是现场的物件，不是在场者。
  */
 export function sceneText(pack: ContentPack, world: World): string {
   const here = world.ledger.at[pack.player] ?? ''
   const present = [pack.player, ...pack.characters.map((character) => character.id)]
     .filter((ent) => world.ledger.at[ent] === here)
     .map((ent) => pack.names[ent] ?? ent)
-  return [pack.scene?.trim() ?? '', `${world.places[here] ?? here}：${present.join('、')}在场。`]
-    .filter((line) => line !== '')
-    .join('\n')
+  const card = pack.background?.places?.[here]?.trim() ?? ''
+  return [card, presentLine(world.places[here] ?? here, present)].filter((line) => line !== '').join('\n')
 }

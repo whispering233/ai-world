@@ -119,3 +119,17 @@ describe('渲染提示词：连续段落（决策 #57）', () => {
     expect(system).toContain('不要收尾')
   })
 })
+
+describe('渲染：世界基底', () => {
+  it('premise 进 user 段，排在现场之前；缺省不注入', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate({ ...input(), premise: '禁酒令时期的西部小镇。' })
+    const user = seen[0]?.messages[0]?.content ?? ''
+    expect(user.startsWith('世界背景：\n禁酒令时期的西部小镇。')).toBe(true)
+    expect(user.indexOf('世界背景')).toBeLessThan(user.indexOf('现场：'))
+
+    const plain = capture()
+    await plain.narrator.narrate(input())
+    expect(plain.seen[0]?.messages[0]?.content ?? '').not.toContain('世界背景')
+  })
+})

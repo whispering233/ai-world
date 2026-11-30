@@ -34,7 +34,10 @@ function furnishedPack(): ContentPack {
   const base = pack()
   return {
     ...base,
-    scene: '雨夜的酒馆，柜台上摆着酒瓶。',
+    background: {
+      premise: '禁酒令时期的西部小镇，酒只在柜台底下交易。',
+      places: { saloon: '地窖门在吧台后面，灯下有一圈潮气。' },
+    },
     world: {
       ...base.world,
       ledger: {
@@ -390,8 +393,9 @@ describe('createSession', () => {
     expect(session.view().beats[0]?.player).toBe('我把两枚银元塞进安手里。')
   })
 
-  it('sceneText 的“在场”只列玩家与人物，不列陈设与门灯', async () => {
-    const prompts: string[] = []
+  it('现场：地点卡与 premise 只给说话的角色，裁判只拿地点行', async () => {
+    const refereePrompts: string[] = []
+    const cognitionPrompts: { system: string; user: string }[] = []
     const dir = tmpDir()
     const value = furnishedPack()
     const session = singleWorld(
@@ -400,17 +404,35 @@ describe('createSession', () => {
       value,
       stubLlm({
         referee: async (req) => {
-          prompts.push(req.messages[0]?.content ?? '')
+          refereePrompts.push(`${req.system ?? ''}\n${req.messages[0]?.content ?? ''}`)
           return { text: verdictFor('p0'), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/referee' }
+        },
+        cognition: async (req) => {
+          cognitionPrompts.push({ system: req.system ?? '', user: req.messages[0]?.content ?? '' })
+          return {
+            text: JSON.stringify({ inner: '', outward: '安看了你一眼。', to: '你' }),
+            toolCalls: [],
+            inputTokens: 0,
+            outputTokens: 0,
+            model: 'stub/cognition',
+          }
         },
       }),
     )
     await session.beat('我看了看柜台。', new AbortController().signal, noProgress)
 
-    // scene 散文本身可以提柜台，所以只取“在场”那一行断言
-    const presentLine = prompts.join('\n').split('\n').find((line) => line.startsWith('酒馆：')) ?? ''
-    expect(presentLine).toBe('酒馆：你、安在场。')
-    for (const fixture of ['柜台', '铁盒', '桌子', '门', '灯']) expect(presentLine).not.toContain(fixture)
+    // 裁判：只有地点行，没有地点卡与 premise；在场行不列陈设
+    const referee = refereePrompts.join('\n')
+    const present = referee.split('\n').find((line) => line.startsWith('酒馆：')) ?? ''
+    expect(present).toBe('酒馆：你、安在场。')
+    for (const fixture of ['柜台', '铁盒', '桌子', '门', '灯']) expect(present).not.toContain(fixture)
+    expect(referee).not.toContain('地窖门在吧台后面')
+    expect(referee).not.toContain('禁酒令时期')
+
+    // 说话的角色：地点卡进 user，premise 进 system
+    const cognition = cognitionPrompts.map((p) => `${p.system}\n${p.user}`).join('\n')
+    expect(cognition).toContain('地窖门在吧台后面')
+    expect(cognition).toContain('禁酒令时期')
   })
 
   it('authorView()：journal 与 usage 都有内容，单拍详情能拿到 prompts 与 notes', async () => {

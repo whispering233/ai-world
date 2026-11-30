@@ -21,8 +21,10 @@ export interface NarrationEvent {
 export interface NarrationInput {
   clockBefore: number
   clockAfter: number
-  /** 场景装配好的现场文本 */
+  /** 场景装配好的现场文本（地点卡 + 在场者） */
   sceneText: string
+  /** 世界基底（作者层）：给旁白定时代/地域/基调；缺省不注入 */
+  premise?: string
   events: NarrationEvent[]
   /**
    * 玩家上一次开口之后的第几段（玩家那一拍为 0）。
@@ -89,7 +91,8 @@ function buildPrompt(input: NarrationInput): string {
     since === 0
       ? ''
       : `\n这是你上一次落笔之后玩家没有开口的第 ${since} 段：只写这一拍新增的变化，不重新描写现场，也不收尾。`
-  return `现场：\n${input.sceneText}\n\n这一拍过去的时间：${elapsed} 分钟（换算成相对说法，不要写出数字时刻）\n\n这一拍的结果：\n${events}${continuity}`
+  const backdrop = input.premise === undefined || input.premise.trim() === '' ? '' : `世界背景：\n${input.premise.trim()}\n\n`
+  return `${backdrop}现场：\n${input.sceneText}\n\n这一拍过去的时间：${elapsed} 分钟（换算成相对说法，不要写出数字时刻）\n\n这一拍的结果：\n${events}${continuity}`
 }
 
 export function createNarrator(llm: Llm): Narrator {

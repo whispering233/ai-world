@@ -403,6 +403,7 @@ export function createSession(opts: SessionOptions): Session {
         // 稀缺窗口用拍号：journal 里已有的拍数 + 1（本拍失败则不落盘，计数自然不前进）
         beatIndex: state.journal.filter((e) => e.type === 'beat').length + 1,
         sceneText: sceneText(pack, state.world),
+        ...(pack.background?.premise === undefined ? {} : { premise: pack.background.premise }),
         canon: pack.canon,
         names: pack.names,
         items: pack.items,

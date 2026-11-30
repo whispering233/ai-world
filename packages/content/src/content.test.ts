@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validatePack, type CharacterSeed, type ContentPack } from '@ai-world/core'
+import { sceneText, validatePack, type CharacterSeed, type ContentPack } from '@ai-world/core'
 import { loadContentPack, STARTER_TOWN_PATH } from './load.ts'
 
 const { pack } = loadContentPack(STARTER_TOWN_PATH)
@@ -245,5 +245,40 @@ describe('validatePack：background', () => {
     while (canon.reduce((sum, line) => sum + width(line), 0) <= 600) canon.push('雨'.repeat(60))
     const total = canon.reduce((sum, line) => sum + width(line), 0)
     expect(validatePack({ ...pack, canon })).toEqual([`canon 总长是 ${total} 字，要求 ≤ 600`])
+  })
+})
+
+describe('sceneText：地点卡按当前地点整体替换', () => {
+  const withCards: ContentPack = {
+    ...pack,
+    background: {
+      places: {
+        saloon: '吧台在左手边，灯下有一圈潮气。',
+        street: '雨把街灯压成一团黄，水沿着车辙往低处走。',
+      },
+    },
+  }
+
+  it('玩家在酒馆时只有酒馆卡，在场行只列人', () => {
+    const text = sceneText(withCards, structuredClone(pack.world))
+    expect(text).toContain('吧台在左手边')
+    expect(text).not.toContain('雨把街灯压成一团黄')
+    expect(text).toContain('酒馆：你、安、道森医生、科迪、格蕾妮在场。')
+  })
+
+  it('玩家走到街道后换成街道卡，旧卡一个字都不留', () => {
+    const world = structuredClone(pack.world)
+    world.ledger.at[pack.player] = 'street'
+    const text = sceneText(withCards, world)
+    expect(text.startsWith('雨把街灯压成一团黄')).toBe(true)
+    expect(text).not.toContain('吧台在左手边')
+    expect(text).toContain('街道：你在场。')
+  })
+
+  it('没写卡的地点不回退到别处文字', () => {
+    const onlySaloon: ContentPack = { ...pack, background: { places: { saloon: '吧台在左手边。' } } }
+    const world = structuredClone(pack.world)
+    world.ledger.at[pack.player] = 'street'
+    expect(sceneText(onlySaloon, world)).toBe('街道：你在场。')
   })
 })

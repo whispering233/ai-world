@@ -164,3 +164,32 @@ describe('createStubCognition：超长裁到 120 / 80 字', () => {
     expect(Array.from(output.outward)).toHaveLength(120)
   })
 })
+
+describe('createCognition：世界基底', () => {
+  it('premise 进 system，排在输出指令之后、canon 之前', async () => {
+    const seen: ChatRequest[] = []
+    const llm = {
+      async chat(req: ChatRequest) {
+        seen.push(req)
+        return { text: JSON.stringify({ inner: '', outward: '嗯。' }), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'faux/cognition' }
+      },
+    }
+    await createCognition(llm).think(input({ premise: '禁酒令时期的西部小镇。' }))
+    const system = seen[0]?.system ?? ''
+    expect(system).toContain('世界背景：\n禁酒令时期的西部小镇。')
+    expect(system.indexOf('只输出一个 JSON')).toBeLessThan(system.indexOf('世界背景'))
+    expect(system.indexOf('世界背景')).toBeLessThan(system.indexOf('世界设定'))
+  })
+
+  it('premise 缺省或空串时不注入', async () => {
+    const seen: ChatRequest[] = []
+    const llm = {
+      async chat(req: ChatRequest) {
+        seen.push(req)
+        return { text: JSON.stringify({ inner: '', outward: '嗯。' }), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'faux/cognition' }
+      },
+    }
+    await createCognition(llm).think(input({ premise: '   ' }))
+    expect(seen[0]?.system ?? '').not.toContain('世界背景')
+  })
+})

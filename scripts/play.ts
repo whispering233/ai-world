@@ -198,6 +198,7 @@ async function main(): Promise<void> {
       player,
       beatIndex: priorBeats + i,
       sceneText: sceneText(pack, world),
+      ...(pack.background?.premise === undefined ? {} : { premise: pack.background.premise }),
       canon: pack.canon,
       names: pack.names,
       items: pack.items,
