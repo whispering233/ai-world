@@ -17,6 +17,9 @@ export interface CalledInput {
 
 const HEAT_THRESHOLD = 0.5
 
+/** 自走拍的名额（决策 #54）：被指向者 + 最热的一人，合计 2 个 NPC。 */
+const SELF_ADVANCE_SLOTS = 2
+
 const SEGMENTS: { until: number; name: string }[] = [
   { until: 4, name: '子夜' },
   { until: 6, name: '拂晓' },
@@ -60,4 +63,50 @@ export function calledActors(input: CalledInput): EntId[] {
     called.push(ent)
   }
   return called
+}
+
+export interface SelfAdvanceInput {
+  /** 本场在场实体（含陈设，所以还要用 `people` 过一遍） */
+  present: readonly EntId[]
+  heat: Record<EntId, number[]>
+  /** 上一拍 claim 的 `to`（已去重，按出现顺序） */
+  addressed: readonly EntId[]
+  player: EntId
+  /** 可以当收件人的人物（内容包里的人 + 玩家） */
+  people: ReadonlySet<EntId>
+}
+
+/**
+ * 自走拍被叫到的人（决策 #54）：被指向者 + 最热的一人，合计最多 2 个 NPC。
+ *
+ * - 被指向者只认在场的人物；不在场 / 非人物 / 指向自己都过滤。
+ * - 不足 2 个时补最热者；heat 全低也补（否则自走会常态空转）。
+ * - tie-break 用实体 id 升序：heat 相等时顺序必须确定，否则同一份 journal 会走出两条路。
+ * - 玩家不占名额：它始终“被叫到”，但不花认知调用。
+ * - 上一拍没人被指向：只醒最热者（k=1）。
+ */
+export function selfAdvanceActors(input: SelfAdvanceInput): EntId[] {
+  const { present, heat, addressed, player, people } = input
+  const here = new Set(present)
+  const eligible = (ent: EntId): boolean => ent !== player && here.has(ent) && people.has(ent)
+  const picked: EntId[] = []
+  let addressedEligible = 0
+  for (const ent of addressed) {
+    if (picked.length >= SELF_ADVANCE_SLOTS) break
+    if (picked.includes(ent) || !eligible(ent)) continue
+    picked.push(ent)
+    addressedEligible += 1
+  }
+  const hottest = [...present]
+    .filter((ent) => eligible(ent) && !picked.includes(ent))
+    .sort((a, b) => {
+      const byHeat = Math.max(0, ...(heat[b] ?? [])) - Math.max(0, ...(heat[a] ?? []))
+      return byHeat !== 0 ? byHeat : a < b ? -1 : a > b ? 1 : 0
+    })
+  for (const ent of hottest) {
+    // 上一拍没人被指向时只醒最热的一人（k=1）；否则补到 2 个
+    if (picked.length >= (addressedEligible === 0 ? 1 : SELF_ADVANCE_SLOTS)) break
+    picked.push(ent)
+  }
+  return picked
 }

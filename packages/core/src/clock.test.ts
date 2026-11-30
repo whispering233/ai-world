@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calledActors } from './clock.ts'
+import { calledActors, selfAdvanceActors } from './clock.ts'
 
 describe('calledActors：玩家总在、heat、touched', () => {
   it('无人有张力时只有玩家', () => {
@@ -93,8 +93,7 @@ describe('calledActors：heat 边界', () => {
   })
 })
 
-describe('calledActors：聚焦（对谁说）', () => {
-  it('目标在场时只叫玩家 + 目标，其他热人物和 touched 都不参与', () => {
+describe('calledActors：聚焦（对谁说）', () => {  it('目标在场时只叫玩家 + 目标，其他热人物和 touched 都不参与', () => {
     expect(
       calledActors({
         present: ['ann', 'bob', 'cid'],
@@ -150,5 +149,81 @@ describe('calledActors：聚焦（对谁说）', () => {
       player: 'ann',
     })
     expect(withoutFocus).toEqual(['ann', 'bob', 'cid'])
+  })
+})
+
+describe('selfAdvanceActors：自走拍的名额（决策 #54）', () => {
+  const people = new Set(['player', 'ann', 'bob', 'cid'])
+
+  it('被指向者优先，不足 2 个时补最热者', () => {
+    expect(
+      selfAdvanceActors({
+        present: ['player', 'ann', 'bob', 'cid'],
+        heat: { ann: [0.1], bob: [0.9], cid: [0.5] },
+        addressed: ['ann'],
+        player: 'player',
+        people,
+      }),
+    ).toEqual(['ann', 'bob'])
+  })
+
+  it('被指向者已满 2 个：不再补最热者', () => {
+    expect(
+      selfAdvanceActors({
+        present: ['player', 'ann', 'bob', 'cid'],
+        heat: { ann: [0.1], bob: [0.1], cid: [0.9] },
+        addressed: ['ann', 'bob'],
+        player: 'player',
+        people,
+      }),
+    ).toEqual(['ann', 'bob'])
+  })
+
+  it('上一拍没有 to：只醒最热者（k=1）', () => {
+    expect(
+      selfAdvanceActors({
+        present: ['player', 'ann', 'bob'],
+        heat: { ann: [0.2], bob: [0.7] },
+        addressed: [],
+        player: 'player',
+        people,
+      }),
+    ).toEqual(['bob'])
+  })
+
+  it('heat 全低于 0.5：仍然醒最热者，不自走空转', () => {
+    expect(
+      selfAdvanceActors({
+        present: ['player', 'ann', 'bob'],
+        heat: { ann: [0.2], bob: [0.3] },
+        addressed: [],
+        player: 'player',
+        people,
+      }),
+    ).toEqual(['bob'])
+  })
+
+  it('过滤：玩家、不在场、非人物、重复', () => {
+    expect(
+      selfAdvanceActors({
+        present: ['player', 'ann'],
+        heat: { ann: [0.1] },
+        addressed: ['player', 'counter', 'bob', 'ann', 'ann'],
+        player: 'player',
+        people,
+      }),
+    ).toEqual(['ann'])
+  })
+
+  it('heat 相同时按实体 id 升序，顺序确定', () => {
+    expect(
+      selfAdvanceActors({
+        present: ['player', 'cid', 'bob'],
+        heat: { bob: [0.5], cid: [0.5] },
+        addressed: [],
+        player: 'player',
+        people,
+      }),
+    ).toEqual(['bob'])
   })
 })

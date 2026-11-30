@@ -392,6 +392,8 @@ export function createSession(opts: SessionOptions): Session {
       calls: [],
     }
     const scoped = withBeatScope(opts.llm, signal, sink)
+    // 自走拍的“被指向者”读上一拍已提交的 claim（决策 #54）：只读结构化 `to`，不解析正文。
+    const previousClaims = lastBeatClaims(state.journal)
     try {
       const res = await runBeat({
         world: state.world,
@@ -406,6 +408,10 @@ export function createSession(opts: SessionOptions): Session {
         items: pack.items,
         ...(pack.aliases === undefined ? {} : { aliases: pack.aliases }),
         ...(playerClaim === undefined ? {} : { playerClaim }),
+        // 自走拍：被叫到的人收窄到 k=2（决策 #54）；玩家拍仍是“所有热人物”
+        ...(playerClaim === undefined ? { selfAdvance: true } : {}),
+        // 自走拍的“被指向者”来自上一拍已提交的 claim（决策 #54）：不读文本，只读结构化 to
+        ...(previousClaims.length === 0 ? {} : { previousClaims }),
         ...(focus === undefined ? {} : { playerTo: focus }),
         telemetry: sink.telemetry,
         // 账本落定 = 可证的中途状态（docs/api/20-api-beat.md §2）：裁判返回后立刻报一次
@@ -563,6 +569,18 @@ export function createSession(opts: SessionOptions): Session {
 /** 场景参与者：玩家 + 内容包里的人物（账本里的灯、门不算人）。 */
 function roster(pack: ContentPack): EntId[] {
   return [pack.player, ...pack.characters.map((c) => c.id)]
+}
+
+/**
+ * 最近一条 beat 的 claims：自走拍读它的 `to` 当“被指向者”（决策 #54）。
+ * 场景/折场记录没有 claims，跳过。
+ */
+function lastBeatClaims(journal: readonly JournalEntry[]): JournalEntry['claims'] {
+  for (let i = journal.length - 1; i >= 0; i -= 1) {
+    const entry = journal[i]
+    if (entry?.type === 'beat') return entry.claims
+  }
+  return []
 }
 
 /**

@@ -422,6 +422,13 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
       names: pack.names,
       items: pack.items,
       aliases: pack.aliases,
+      // 自走拍：被叫到的人收窄到 k=2（决策 #54）
+      selfAdvance: true,
+      // 自走拍的“被指向者”读上一拍已提交的 claim（决策 #54）
+      ...(() => {
+        const prev = [...store.readJournal()].reverse().find((e) => e.type === 'beat')?.claims ?? []
+        return prev.length === 0 ? {} : { previousClaims: prev }
+      })(),
       deps,
     })
     const wallMs = Math.round(performance.now() - t0)

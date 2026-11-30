@@ -4,7 +4,7 @@
  * 收集 claim → 裁判 → 提交账本 → 分发观测 → 渲染 → 场景追加 → 折场检查 → 落 journal。
  * 这一层是唯一知道"顺序"的地方，下面每一块都保持纯函数或单一职责。
  */
-import { calledActors } from './clock.ts'
+import { calledActors, selfAdvanceActors } from './clock.ts'
 import { applyDriveHit, canWriteSelf, remember, selfInWindow, type Character, type Experience } from './character.ts'
 import type { Cognition } from './cognition.ts'
 import { fallbackPassage, type Narrator } from './narrate.ts'
@@ -56,6 +56,16 @@ export interface BeatInput {
   aliases?: Record<EntId, string[]>
   /** 玩家自由输入原文；为空表示玩家这拍不发言 */
   playerClaim?: string
+  /**
+   * 自走拍（决策 #54）：被叫到的人 = 被指向者 + 最热的一人（k=2），而不是“所有热人物”。
+   * 显式开关，不从 `playerClaim` 缺失推断：CLI 与测试也会发“没有玩家主张”的拍。
+   */
+  selfAdvance?: boolean
+  /**
+   * 上一拍已提交的 claim（决策 #54）：自走拍的“被指向者”从这里读 `to`。
+   * 不传时自走拍只醒最热的一人；传了也不会把非人物当成收件人。
+   */
+  previousClaims?: readonly Claim[]
   /**
    * 玩家这拍对谁说（实体 id，由服务端按显示名解析）；不在本场时按“所有人”结算并留 note。
    * 聚焦只影响“谁被叫到”，不改裁判与旁白的 op（决策 #48）。
@@ -129,13 +139,25 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
             : `聚焦目标不在场（本拍按所有人结算）：${input.playerTo}`,
         ]
 
-  const called = calledActors({
-    present: inScene,
-    heat,
-    touched: [],
-    player: input.player,
-    ...(focus === undefined ? {} : { focus }),
-  })
+  const called =
+    input.selfAdvance === true
+      ? [
+          input.player,
+          ...selfAdvanceActors({
+            present: inScene,
+            heat,
+            player: input.player,
+            people: new Set([input.player, ...characters.keys()]),
+            addressed: (input.previousClaims ?? []).flatMap((c) => (c.to === undefined ? [] : [c.to])),
+          }),
+        ]
+      : calledActors({
+          present: inScene,
+          heat,
+          touched: [],
+          player: input.player,
+          ...(focus === undefined ? {} : { focus }),
+        })
 
   const claims: Claim[] = []
   if (input.playerClaim) {
