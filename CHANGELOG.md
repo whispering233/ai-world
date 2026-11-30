@@ -18,18 +18,23 @@
 - 客户端自走循环与「继续」：打字即暂停（暂停不等于中止），继续只关软停、不产生 claim。
 - 裁判新增 `driveHits` 规则（满足 −0.2 / 阻碍 +0.2）与 `driveHits/beat` 指标（体检表与作者壳）。
 - `experiment-multi-round` 记录 `called`，可按拍核对自走是否真的只叫了 k=2。
+- `background.premise`（世界基底）与逐地点描述：按当前地点注入人物、旁白与提示器；作者壳可编辑，超长在保存时被拒。
 
 ### Changed
 - 一拍 = 一次发言 = 一次结算 = 一条 journal：玩家输入不再定义拍的边界，多轮改由多拍表达。
 - `suggester` 只在交还控制权的那一拍跑（提示必须对应你能行动的那一刻）。
 - `BeatResult` 的 `notes` 区分“没有人主张”与“被叫到的人都失败了”，不再互相覆盖。
+- 内容格式：`background` 取代 `scene` 与 `world.ambient`；`canon` 收窄为静态判定规则（单条 ≤60 字、总长 ≤600 字），可被账本推翻的状态交回账本。
+- 裁判的现场只剩地点行 + 账本切片；地点描述与世界基底只进“说话的角色”的 prompt。
 
 ### Fixed
 - `split()` 把空 outward 当成解析失败，导致 `silent` 永不成立。
 - `addressee` 排除玩家，NPC 无法对玩家说话（软停因此几乎不可能触发）。
 - k=2 只写了文档、从未接线；现在由 `selfAdvance` 显式驱动。
+- 换地点后 prompt 仍挂着上一个地点的现场描述（全局 `scene` 单串）；现在按当前地点的卡整体替换，没写卡的地点不回退。
 
 ### Removed
+- `scene` 与 `world.ambient` 字段：类型、作者壳与两份内容包同步移除；现场描述改由地点卡承担，天气写进世界基底。
 - 同拍多轮（`crossTalk`）：认知字段、提示分支与脚本三臂一并删除，实验脚本收敛成单臂基线。
 - `docs/research/` 全部文档：基线数字并入 `docs/design/backlog.md` 的指标表，产物只留 `data/experiment/`（不入库）。
 
