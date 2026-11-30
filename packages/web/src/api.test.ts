@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseSseFrames, postBeat, readSseFrames, resetSession, toBeatFrame } from './api.ts'
+import { parseSseFrames, postAdvance, postBeat, readSseFrames, resetSession, toBeatFrame } from './api.ts'
 import type { SseFrame } from './api.ts'
 
 const PROGRESS = 'event: progress\ndata: {"elapsedMs":1000,"clockText":"第 2 天 · 夜"}'
@@ -56,6 +56,31 @@ describe('postBeat 请求体', () => {
   // `all:false` 就是「自动」，与不传完全一样：不在 body 里留一个无意义的键
   it('all:false 与空 to 都不上车', async () => {
     expect(await bodyOf({ all: false, to: '' })).toEqual({ text: '我推门进去。' })
+  })
+})
+
+describe('postAdvance 请求体', () => {
+  async function call(ignoreSoftStop?: boolean): Promise<{ url: string; body: unknown }> {
+    const calls: { url: string; body: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init.body)) })
+        return new Response(new ReadableStream({ start(controller) { controller.close() } }), { status: 200 })
+      }) as unknown as typeof fetch,
+    )
+    await postAdvance({ onFrame: () => {}, ...(ignoreSoftStop === undefined ? {} : { ignoreSoftStop }) })
+    return calls[0] ?? { url: '', body: null }
+  }
+
+  it('打的是 /api/advance，缺省空体', async () => {
+    const { url, body } = await call()
+    expect(url).toBe('/api/advance')
+    expect(body).toEqual({})
+  })
+
+  it('“继续”带 ignoreSoftStop:true', async () => {
+    expect((await call(true)).body).toEqual({ ignoreSoftStop: true })
   })
 })
 

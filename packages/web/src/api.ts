@@ -174,25 +174,27 @@ export interface PostBeatOptions {
   to?: string
 }
 
+export interface PostAdvanceOptions {
+  signal?: AbortSignal
+  onFrame: (frame: BeatFrame) => void
+  /** “继续”：忽略软停，跑到硬停或客户端数满 `maxBeats`（决策 #55） */
+  ignoreSoftStop?: boolean
+}
+
 /**
  * 推进一拍。用 `fetch` + `AbortSignal`：`EventSource` 发不了 POST，也断不了流。
  * 流外失败（409 等）合成一个 `error` 帧，调用方只有一条失败路径。
  */
-export async function postBeat(text: string, options: PostBeatOptions): Promise<void> {
-  const response = await fetch('/api/beat', {
+async function postSse(path: string, body: unknown, options: { signal?: AbortSignal; onFrame: (frame: BeatFrame) => void }): Promise<void> {
+  const response = await fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    // 空 `to` 与 `all:false` 都不上车：body 里只有真正生效的那个意图
-    body: JSON.stringify({
-      text,
-      ...(options.to === undefined || options.to === '' ? {} : { to: options.to }),
-      ...(options.all === true ? { all: true } : {}),
-    }),
-    signal: options.signal,
+    body: JSON.stringify(body),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
   })
   if (!response.ok || response.body === null) {
-    const body = (await response.json().catch(() => ({ code: 'E_NETWORK', msg: '这一拍没能开始' }))) as Envelope<unknown>
-    const frame = toBeatFrame({ event: 'error', data: JSON.stringify({ code: body.code, msg: body.msg }) })
+    const failure = (await response.json().catch(() => ({ code: 'E_NETWORK', msg: '这一拍没能开始' }))) as Envelope<unknown>
+    const frame = toBeatFrame({ event: 'error', data: JSON.stringify({ code: failure.code, msg: failure.msg }) })
     if (frame !== null) options.onFrame(frame)
     return
   }
@@ -200,4 +202,22 @@ export async function postBeat(text: string, options: PostBeatOptions): Promise<
     const typed = toBeatFrame(frame)
     if (typed !== null) options.onFrame(typed)
   })
+}
+
+/** 玩家提交一句话的一拍。 */
+export async function postBeat(text: string, options: PostBeatOptions): Promise<void> {
+  await postSse(
+    '/api/beat',
+    {
+      text,
+      ...(options.to === undefined || options.to === '' ? {} : { to: options.to }),
+      ...(options.all === true ? { all: true } : {}),
+    },
+    options,
+  )
+}
+
+/** 无玩家主张的一拍（自走）：请求体可空，`ignoreSoftStop` = “继续”。 */
+export async function postAdvance(options: PostAdvanceOptions): Promise<void> {
+  await postSse('/api/advance', options.ignoreSoftStop === true ? { ignoreSoftStop: true } : {}, options)
 }

@@ -59,12 +59,16 @@ async function mount(options: {
   /** 显式所有人选中态；缺省 false */
   explicitAll?: boolean
   hints?: string[]
+  advancing?: boolean
+  canContinue?: boolean
+  silent?: boolean
 }) {
   const { Composer } = await import('./Composer.tsx')
   const onSend = vi.fn()
   const onStop = vi.fn()
   const onWait = vi.fn()
   const onDraftChange = vi.fn()
+  const onContinue = vi.fn()
   const onTargetChange = vi.fn()
   const onAuto = vi.fn()
   const onAll = vi.fn()
@@ -88,15 +92,24 @@ async function mount(options: {
       onAuto,
       onAll,
       ...(options.hints === undefined ? {} : { hints: options.hints }),
+      ...(options.advancing === undefined ? {} : { advancing: options.advancing }),
+      ...(options.canContinue === undefined ? {} : { canContinue: options.canContinue }),
+      ...(options.silent === undefined ? {} : { silent: options.silent }),
+      ...(options.canContinue === true ? { onContinue } : {}),
     }),
   )
   const textarea = container.querySelector('textarea')
   if (textarea === null) throw new Error('Sender 没有渲染出 textarea')
-  return { container, textarea, onSend, onStop, onWait, onDraftChange, onTargetChange, onAuto, onAll, unmount }
+  return { container, textarea, onSend, onStop, onWait, onDraftChange, onTargetChange, onAuto, onAll, onContinue, unmount }
 }
 
 function waitButton(container: HTMLElement): HTMLButtonElement | undefined {
   return Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '等一会儿')
+}
+
+function continueButton(container: HTMLElement): HTMLButtonElement | undefined {
+  // antd 默认给两个汉字的按钮插空格（`继 续`），所以按 aria-label 认，不按 textContent
+  return Array.from(container.querySelectorAll('button')).find((button) => button.getAttribute('aria-label') === '让世界继续走')
 }
 
 // 慢的是 @ant-design/x 的样式注入（单跑约 4s），满负载并行时 5s 不够；断言本身是即时事件。
@@ -219,6 +232,35 @@ describe('Composer 的状态行与「等一会儿」', () => {
     const { container, onWait, unmount } = await mount({ draft: '', inFlight: true })
     expect(waitButton(container)).toBeUndefined()
     expect(onWait).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('软停收尾时给「继续」：点了不发送，只调 onContinue', async () => {
+    const { container, onSend, onContinue, unmount } = await mount({ draft: '', canContinue: true })
+    const button = continueButton(container)
+    expect(button).toBeDefined()
+    fireEvent.click(button!)
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('没有软停时不给「继续」', async () => {
+    const { container, unmount } = await mount({ draft: '' })
+    expect(continueButton(container)).toBeUndefined()
+    unmount()
+  })
+
+  it('无人开口：状态行说一句，不占正文', async () => {
+    const { container, unmount } = await mount({ draft: '', silent: true })
+    expect(container.textContent).toContain('没有人再开口')
+    unmount()
+  })
+
+  it('自走期间状态行是“世界还在继续…”，不是玩家那一拍的文案', async () => {
+    const { container, unmount } = await mount({ draft: '', inFlight: true, advancing: true })
+    expect(container.textContent).toContain('世界还在继续…')
+    expect(container.textContent).not.toContain('世界在回应…')
     unmount()
   })
 }, 15_000)

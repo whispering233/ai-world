@@ -1,7 +1,7 @@
 import { Alert, Modal, Select } from 'antd'
 import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react'
-import type { BeatView, SessionView } from '@ai-world/shared'
-import { fetchSession, postBeat, resetSession } from './api.ts'
+import type { BeatView, SessionView, StopView } from '@ai-world/shared'
+import { fetchSession, postAdvance, postBeat, resetSession } from './api.ts'
 import type { BeatFrame } from './api.ts'
 import { Composer, WAIT_TEXT } from './shell/Composer.tsx'
 import { ErrorNotice } from './shell/ErrorNotice.tsx'
@@ -37,6 +37,12 @@ interface AppState {
   /** 在途那一拍实际带上的目标：等待中也要能看出“对安说的” */
   pendingTo: string | null
   loadFailed: boolean
+  /** 自走一拍在途：状态行说“世界还在继续…”，与玩家提交的一拍区分开 */
+  advancing: boolean
+  /** 上一轮以软停收尾：此时才给「继续」 */
+  canContinue: boolean
+  /** 上一拍无人开口：状态行说一句，不加正文 */
+  silent: boolean
 }
 
 type Action =
@@ -46,6 +52,8 @@ type Action =
   | { type: 'draft'; draft: string }
   | { type: 'target'; target: string | null; all?: boolean }
   | { type: 'send'; text: string; keepDraft: boolean; to: string | null; all: boolean }
+  | { type: 'advance-start' }
+  | { type: 'round-end'; soft: boolean }
   | { type: 'frame'; frame: BeatFrame }
   | { type: 'end' }
   | { type: 'stop' }
@@ -71,6 +79,9 @@ function initialState(): AppState {
     explicitAll: false,
     pendingTo: null,
     loadFailed: false,
+    advancing: false,
+    canContinue: false,
+    silent: false,
   }
 }
 
@@ -95,7 +106,13 @@ function applyFrame(state: AppState, frame: BeatFrame): AppState {
         },
       }
     case 'done':
-      return { ...state, inFlight: false, settled: false, elapsedMs: 0 }
+      return {
+        ...state,
+        inFlight: false,
+        settled: false,
+        elapsedMs: 0,
+        ...(frame.data.outcome === 'silent' ? { silent: true } : {}),
+      }
     case 'error':
       // 没有 passage 帧就是没有发生：把玩家那句话退回输入框
       return {
@@ -152,8 +169,16 @@ function reducer(state: AppState, action: Action): AppState {
         settled: false,
         elapsedMs: 0,
         error: null,
+        advancing: false,
+        canContinue: false,
+        silent: false,
       }
     }
+    case 'advance-start':
+      if (state.inFlight) return state
+      return { ...state, inFlight: true, advancing: true, settled: false, elapsedMs: 0, error: null, silent: false }
+    case 'round-end':
+      return { ...state, inFlight: false, advancing: false, settled: false, elapsedMs: 0, canContinue: action.soft }
     case 'frame':
       return applyFrame(state, action.frame)
     case 'end':
@@ -207,6 +232,10 @@ export function App() {
   /** 新局弹窗里选中的包；null = 当前世界（服务端有 `worlds` 时才可能换成别的） */
   const [newWorld, setNewWorld] = useState<string | null>(null)
   const inFlightRequest = useRef<AbortController | null>(null)
+  /** 本回合已自走几拍（不含玩家手打的那一拍）与“继续”状态（40 §3.2） */
+  const round = useRef<{ beats: number; ignoreSoftStop: boolean }>({ beats: 0, ignoreSoftStop: false })
+  /** 打字即暂停：下一拍边界不再请求，当前这一拍照常跑完（决策 #55） */
+  const paused = useRef(false)
 
   useEffect(() => {
     let alive = true
@@ -256,17 +285,73 @@ export function App() {
     if (session !== null) dispatch({ type: 'loaded', session })
   }
 
+  /**
+   * 自走：一拍一拍请求，直到硬停、软停或数满 `maxBeats`（40 §3.2）。
+   * 循环在客户端，是为了“世界只在你看着时走”由结构保证——没有请求就没有拍。
+   */
+  async function autoAdvance(): Promise<void> {
+    const max = state.session?.autoAdvance?.maxBeats ?? 3
+    for (;;) {
+      // 暂停与上限都在发请求**之前**判：打字后最多再看一拍
+      if (paused.current || round.current.beats >= max) break
+      const controller = new AbortController()
+      inFlightRequest.current = controller
+      let stop: StopView | undefined
+      let failed = false
+      dispatch({ type: 'advance-start' })
+      try {
+        await postAdvance({
+          signal: controller.signal,
+          ignoreSoftStop: round.current.ignoreSoftStop,
+          onFrame: (frame) => {
+            if (frame.event === 'done') stop = frame.data.stop
+            if (frame.event === 'error') failed = true
+            dispatch({ type: 'frame', frame })
+          },
+        })
+      } catch {
+        dispatch({ type: controller.signal.aborted ? 'stop' : 'failed' })
+        if (controller.signal.aborted) void reload()
+        return
+      } finally {
+        inFlightRequest.current = null
+      }
+      if (failed) return
+      round.current.beats += 1
+      if (stop?.hard !== undefined) break
+      if (stop?.soft !== undefined && !round.current.ignoreSoftStop) {
+        dispatch({ type: 'round-end', soft: true })
+        return
+      }
+    }
+    dispatch({ type: 'round-end', soft: false })
+  }
+
+  /** 「继续」：关掉软停，重开一个回合（不产生 claim，也不进正文） */
+  function continueRound(): void {
+    if (state.inFlight) return
+    round.current = { beats: 0, ignoreSoftStop: true }
+    paused.current = false
+    void autoAdvance()
+  }
+
   /** `keepDraft` 只给「等一会儿」用：等待不该吃掉玩家已经打好的半句话 */
   async function send(text = state.draft.trim(), keepDraft = false, to: string | null = target, all = state.explicitAll) {
     if (text === '' || state.inFlight) return
     const broadcast = all && to === null
+    round.current = { beats: 0, ignoreSoftStop: false }
+    paused.current = false
     dispatch({ type: 'send', text, keepDraft, to, all: broadcast })
     const controller = new AbortController()
     inFlightRequest.current = controller
+    let stop: StopView | undefined
     try {
       await postBeat(text, {
         signal: controller.signal,
-        onFrame: (frame) => dispatch({ type: 'frame', frame }),
+        onFrame: (frame) => {
+          if (frame.event === 'done') stop = frame.data.stop
+          dispatch({ type: 'frame', frame })
+        },
         ...(to === null ? {} : { to }),
         ...(broadcast ? { all: true } : {}),
       })
@@ -276,9 +361,20 @@ export function App() {
       dispatch({ type: aborted ? 'stop' : 'failed' })
       // 停止只停止等待：服务端可能已经把这一拍落了账，重取一次把它补回来
       if (aborted) void reload()
+      return
     } finally {
       inFlightRequest.current = null
     }
+    // 有人对你说话 = 软停，交还控制权；折场/沉默是硬停；其余继续自走（决策 #55）
+    if (stop?.hard !== undefined) {
+      dispatch({ type: 'round-end', soft: false })
+      return
+    }
+    if (stop?.soft !== undefined) {
+      dispatch({ type: 'round-end', soft: true })
+      return
+    }
+    await autoAdvance()
   }
 
   async function startNewGame(world?: string) {
@@ -303,7 +399,11 @@ export function App() {
   const composer = (
     <Composer
       draft={state.draft}
-      onDraftChange={(draft) => dispatch({ type: 'draft', draft })}
+      onDraftChange={(draft) => {
+        // 打字即暂停：世界把手里的那一拍跑完就停，这句话成为下一拍（决策 #55）
+        if (draft !== state.draft) paused.current = true
+        dispatch({ type: 'draft', draft })
+      }}
       onSend={() => void send()}
       onStop={() => inFlightRequest.current?.abort()}
       // 等待文案是“看看他们怎么说”，始终对所有人，不继承已选中的单人目标
@@ -312,6 +412,10 @@ export function App() {
       inFlight={state.inFlight}
       settled={state.settled}
       elapsedMs={state.elapsedMs}
+      advancing={state.advancing}
+      canContinue={state.canContinue}
+      silent={state.silent}
+      onContinue={continueRound}
       state={state.session?.state}
       target={target}
       auto={!state.explicitAll && target === null}

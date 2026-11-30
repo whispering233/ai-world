@@ -19,6 +19,14 @@ export interface ComposerProps {
   /** 等待 = 一条普通输入，不改 API（决策 #49） */
   onWait: () => void
   inFlight: boolean
+  /** 自走一拍在途：与玩家提交的那一拍分开说 */
+  advancing?: boolean
+  /** 上一轮以软停收尾：此时才给「继续」 */
+  canContinue?: boolean
+  /** 上一拍无人开口：状态行说一句，不加正文 */
+  silent?: boolean
+  /** 「继续」：循环控制，不产生 claim（决策 #55） */
+  onContinue?: () => void
   /** 账本已落定、旁白还没成型：等待文案换一段 */
   settled?: boolean
   elapsedMs: number
@@ -133,7 +141,7 @@ function mmss(ms: number): string {
  * 等待期只给 `loading`（发送按钮换成停止），不用 `disabled`——那会把输入框一起锁灰，
  * 而设计只要求「不许重复发送」；重复发送在 `onSubmit` 入口再拦一道。
  */
-export function Composer({ draft, onDraftChange, onSend, onStop, onWait, inFlight, settled, elapsedMs, state, target, auto, explicitAll, onTargetChange, onAuto, onAll, hints }: ComposerProps) {
+export function Composer({ draft, onDraftChange, onSend, onStop, onWait, inFlight, advancing, canContinue, silent, onContinue, settled, elapsedMs, state, target, auto, explicitAll, onTargetChange, onAuto, onAll, hints }: ComposerProps) {
   const holds = state?.holds.map((item) => `${item.name}×${item.count}`).join('、') ?? ''
   // 按码点计数，与服务端截断口径一致（`server/session.ts` 的 `clip()` 用 `Array.from`）
   const draftLength = Array.from(draft).length
@@ -189,11 +197,14 @@ export function Composer({ draft, onDraftChange, onSend, onStop, onWait, inFligh
             <span>
               {inFlight ? (
                 <>
-                  {settled === true ? '这一拍已经定了，正在落笔…' : '世界在回应…'} {mmss(elapsedMs)}
+                  {settled === true ? '这一拍已经定了，正在落笔…' : advancing === true ? '世界还在继续…' : '世界在回应…'}{' '}
+                  {mmss(elapsedMs)}
                   <span aria-hidden="true" className="blink">
                     ▍
                   </span>
                 </>
+              ) : silent === true ? (
+                '没有人再开口'
               ) : (
                 'Enter 发送 · Shift+Enter 换行'
               )}
@@ -203,10 +214,18 @@ export function Composer({ draft, onDraftChange, onSend, onStop, onWait, inFligh
           </span>
           {/* 等待中不提供：同一时刻只允许一条在途输入 */}
           {!inFlight && (
-            // 它是一条会发出去的输入：体积按次要按钮给，把真正发送的那句话放进 title / aria-label
-            <Button size="small" title={WAIT_TEXT} aria-label={WAIT_TEXT} onClick={onWait}>
-              等一会儿
-            </Button>
+            <span className="flex items-center gap-2">
+              {/* 「继续」= 关掉软停，跑到上限或硬停；不填草稿、不进正文（决策 #55） */}
+              {canContinue === true && (
+                <Button size="small" onClick={onContinue} title="让世界继续走，别急着交还给我" aria-label="让世界继续走">
+                  继续
+                </Button>
+              )}
+              {/* 它是一条会发出去的输入：体积按次要按钮给，把真正发送的那句话放进 title / aria-label */}
+              <Button size="small" title={WAIT_TEXT} aria-label={WAIT_TEXT} onClick={onWait}>
+                等一会儿
+              </Button>
+            </span>
           )}
         </div>
       </div>
