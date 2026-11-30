@@ -20,7 +20,7 @@
 
 | 时点 | 动作 |
 | :--- | :--- |
-| 进入 | **装配**：检索记忆（用满 25% 预算）、取 canon、算账本切片，拼出每个参与者自己的上下文 |
+| 进入 | **装配**：检索记忆、取背景段（`premise` + `canon`）、算账本切片，拼出每个参与者自己的上下文 |
 | 场景内 | **只追加**：每拍在尾部追加新文本，不改动前缀（缓存命中）。每人追加的是**自己那句 + 裁判给本人的感知摘要**，不是全员台词广播 |
 | 退出 | **折场**：把该场景窗口压成 1–2 条 `experience`（可能是 `self` 条目），写一条 `journal.scene/fold` |
 
@@ -49,11 +49,11 @@
 
 ```text
 一拍:
-  if 无当前场景: 装配场景（检索 + canon + 账本切片）
+  if 无当前场景: 装配场景（检索 + 背景段 + 账本切片）
   actors  = 被叫到的人(场景, 本拍类型)        // 见 §4
   claims  = 收集(actors + 玩家主张?)          // 玩家主张可以为空
   if claims 为空: 本拍未发生（不落 journal、clock 不动）→ 见下表
-  r       = referee(claims, 场景切片, 账本, canon)   // 一拍一次
+  r       = referee(claims, 场景切片, 账本, canon 规则)   // 一拍一次
   clockAfter = clock + max(已提交 claim 的 duration)
   账本原子提交(r)
   stop    = 停止判据(claims, clockAfter, place)   // 纯函数；必须在旁白之前

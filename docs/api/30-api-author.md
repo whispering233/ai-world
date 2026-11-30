@@ -11,7 +11,7 @@
 | title | 是 | string | 世界标题 |
 | clock / clockText | 是 | number / string | 当前时刻 |
 | content | 是 | `{path, activeHash, diskHash, changed}` | `activeHash` = 本局启动时加载的内容哈希；`diskHash` = 磁盘当前；`changed: activeHash !== diskHash` |
-| world | 是 | `{ledger, facts, places, ambient?}` | 原始值，不做显示名替换 |
+| world | 是 | `{ledger, facts, places}` | 原始值，不做显示名替换 |
 | characters | 是 | `{id,name,core?,voice?,drives,beliefs,experienceCount}[]` | 四层状态；`experience` 只给条数，全文走单拍详情 |
 | journal | 是 | `JournalEntry[]` | `journal.jsonl` 原样 |
 | usage | 是 | `Record<ModelRole, Usage>` | 本次进程累计，非本局累计（进程重启归零，界面须注明） |
@@ -70,8 +70,8 @@ prompt 缓冲**不落盘**：进程一停就没了。理由是 prompt 体积大�
 | 约束 | 说明 |
 | :--- | :--- |
 | 只写内容 | 只碰 `content/` 下的文件，**永不**写 `data/` |
-| 开场字段 | `opening` / `scene` 与 title、canon 一样由作者壳编辑；两者可空，空时玩家壳回退场景卡，运行时用 `sceneText()` 的旧口径 |
-| 显示名 | 作者壳可编辑现有 `places` / `names` / `items` 的值（id 不变）；空显示名由 `validatePack` 拒绝 |
+| 开场与背景 | `opening` / `background` 与 `title`、`canon` 一样由作者壳编辑；都可空。`background.places` 的键必须在 `world.places` 里；三个字段上限之和就是单拍最坏背景段（1100 字） |
+| 显示名与描述 | 作者壳可编辑现有 `places` / `names` / `items` 的值（id 不变）与每个地点的描述；空显示名由 `validatePack` 拒绝 |
 | 不热生效 | 保存后本局仍用 `activeHash` 那一份；新内容要 `POST /api/reset` 才生效 |
 | 与 `/api/beat` 互斥 | 结算中保存返回 `E_BEAT_IN_FLIGHT` |
 | 不自动保存 | 前端用显式「保存」按钮；不做失焦保存（否则每次点走都弹三选一） |

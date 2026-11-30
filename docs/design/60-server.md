@@ -88,11 +88,11 @@ POST /api/beat（有玩家主张）/ POST /api/advance（无玩家主张）
 | :--- | :--- |
 | 位置 | `content/<world>.json`，**git 跟踪**（放 `data/` 会被忽略，内容属于源码） |
 | 格式 | JSON。作者壳用表单编辑，用户从不直接面对 JSON 转义 |
-| 结构 | 只存作者字段：`title` / `world` / `characters`（`core`/`voice`/`drives`/`beliefs`）/ `canon` / `player` / `names` / `items` / `aliases` / `opening?` / `scene?`。`opening` 是首屏散文（只给玩家），`scene` 是一两句现场描述（进人物/裁判/旁白）；运行时字段 `experience` 由 `seedCharacters()` 补空 |
-| 校验 | `validatePack()`，与运行时同一份；服务端在加载与保存两处都调用。覆盖到 `ledger` 的子对象（`holds` 数量、`phys` 值类型、`rel` 指向、`knows` 形态）与 `clock` 是否有限 |
+| 结构 | 只存作者字段：`title` / `world` / `characters`（`core`/`voice`/`drives`/`beliefs`）/ `canon` / `background`（`premise?` + `places?` 地点描述）/ `player` / `names` / `items` / `aliases` / `opening?`。`opening` 是首屏散文（只给玩家）；背景段的注入对象与上限见 [10 §1.1](10-world-model.md)；运行时字段 `experience` 由 `seedCharacters()` 补空 |
+| 校验 | `validatePack()`，与运行时同一份；服务端在加载与保存两处都调用。覆盖到 `ledger` 的子对象（`holds` 数量、`phys` 值类型、`rel` 指向、`knows` 形态）、`clock` 是否有限，以及 `background` 的键集合（必须 ⊆ `world.places`）与字数上限 |
 | 生效 | **只在新局生效**。保存 = 写盘；本局继续用启动时加载的那一份 |
 | 闭合世界 | 运行时不创建 item/entity/place（决策 #50）；`ContentPack` 是唯一来源，`Op` 只有 move/transfer/consume/phys/rel/fact/know |
-| 陈设 | 柜台/铁盒/桌子是 `world.ledger` 里的非人实体（`at`/`holds`/`phys`），不进 `characters`；作者直接编辑 JSON；作者壳可编辑 `places`/`names`/`items` 的显示值 |
+| 陈设 | 柜台/铁盒/桌子是 `world.ledger` 里的非人实体（`at`/`holds`/`phys`），不进 `characters`；作者直接编辑 JSON；作者壳可编辑 `places` 的显示名与描述、`names`/`items` 的显示名 |
 | 哈希 | 保存与启动各算一次；`activeHash ≠ diskHash` 时作者壳顶栏常驻横幅「内容已变更，未生效」 |
 | 不热生效 | 热切换会静默清掉本局的 `drives[].heat` 与 `beliefs`（两者既是作者字段又是运行时状态），等于"保存成功"在偷偷改世界 |
 | 多世界 | `content/` 下每个 `*.json` 就是一个可选世界，id 取文件名，必须匹配 `^[a-z0-9-]+$`；启动时扫描一次，新增包需重启进程 |
@@ -107,7 +107,7 @@ POST /api/beat（有玩家主张）/ POST /api/advance（无玩家主张）
 
 切包后的残留：作者壳的内容抽屉按 `content.path` 重挂载（否则旧包的 JSON 会被保存进新世界）；用量累计是**进程级**（`session.ts` 的 `usage`），不随切包归零，体检表口径同此。
 
-作者壳保存的是**整份** `JSON.stringify(pack)`，不是只拼可编辑字段：它不认识的字段（`ambient`、`aliases`）必须原样带回，否则一次保存会静默删掉半个内容包。
+作者壳保存的是**整份** `JSON.stringify(pack)`，不是只拼可编辑字段：它不认识的字段（`aliases`、`world.ledger` 等）必须原样带回，否则一次保存会静默删掉半个内容包。
 
 prompt 只在内存环形缓冲保留最近 3 拍，不落盘（体积 + 隐私面）；进程一停就没了，作者壳要如实显示"已超出窗口"而不是空白。
 
