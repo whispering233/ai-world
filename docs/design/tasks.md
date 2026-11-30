@@ -7,14 +7,6 @@
 
 ---
 
-## 卡 8：裁判 `driveHits` 规则与指标
-
-- **目标**：让"越沉默越烫"真的会发生。
-- **范围**：`packages/core/src/referee.ts`（`REFEREE_SYSTEM` 加规则）、`packages/core/src/health.ts`（`driveHits/beat`）、测试。
-- **验收**：提示里写明"被满足 −0.2 / 被阻碍 +0.2，可一次给多条"；fixture 能产出 `driveHits`；体检表出现 `driveHits/beat`；20 拍内不再恒为 0。
-- **依据**：30 §4、backlog §2。
-- **回滚**：删规则与指标。
-
 ## 卡 9：删掉同拍多轮（`crossTalk`）
 
 - **目标**：删掉一个"对谁都没发生过"的发言轮。新模型不允许它存在。

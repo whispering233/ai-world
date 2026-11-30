@@ -53,6 +53,8 @@ export function healthView(input: HealthInput): HealthView {
     silentBeats: beats.filter((e) => !e.verdicts.some((v) => v.deltas.length > 0)).length,
     factsPerBeat: (writeOps.fact ?? 0) / Math.max(1, beats.length),
     knowRate: ops.length === 0 ? 0 : (writeOps.know ?? 0) / ops.length,
+    // heat 只由裁判的 driveHits 改；长期为 0 说明提示里没有判定规则（30 §4）
+    driveHitsPerBeat: beats.reduce((sum, e) => sum + e.driveHits.length, 0) / Math.max(1, beats.length),
     writeOps,
     durationBuckets,
     degraded: input.degraded ?? 0,

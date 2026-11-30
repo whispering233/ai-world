@@ -82,6 +82,15 @@ describe('parseRefereeOutput：信封校验', () => {
   })
 })
 
+describe('REFEREE_SYSTEM：driveHits', () => {
+  it('规则里写了“满足 -0.2 / 阻碍 +0.2”与“空数组是常态”', () => {
+    expect(REFEREE_SYSTEM).toContain('driveHits 是热度的唯一来源')
+    expect(REFEREE_SYSTEM).toContain('-0.2')
+    expect(REFEREE_SYSTEM).toContain('+0.2')
+    expect(REFEREE_SYSTEM).toContain('空数组是常态')
+  })
+})
+
 describe('REFEREE_SYSTEM：同一 phys 键的相反值', () => {
   it('写明只能留一条成立、另一条 ok:false，不靠落地顺序', () => {
     expect(REFEREE_SYSTEM).toContain('同一 phys 键')

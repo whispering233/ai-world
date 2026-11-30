@@ -130,6 +130,7 @@ const HEALTH: HealthView = {
   silentBeats: 1,
   factsPerBeat: 0.7,
   knowRate: 0.5,
+  driveHitsPerBeat: 0.8,
   writeOps: { move: 1 },
   durationBuckets: { '0-3': 1, '4-30': 1, '31-239': 1, '240+': 0 },
   degraded: 1,

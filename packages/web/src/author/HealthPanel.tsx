@@ -16,6 +16,7 @@ export function HealthPanel({ health }: HealthPanelProps) {
     { label: 'no-rate', value: health.noRate.toFixed(2) },
     { label: 'facts/拍', value: health.factsPerBeat.toFixed(2) },
     { label: 'know-rate', value: health.knowRate.toFixed(2) },
+    { label: 'driveHits/拍', value: health.driveHitsPerBeat.toFixed(2) },
     { label: 'claims say/act', value: `${health.claims.say} / ${health.claims.act}` },
     { label: '降级 notes', value: String(health.degraded) },
     ...Object.entries(health.writeOps).map(([op, count]) => ({ label: `写操作 ${op}`, value: String(count) })),

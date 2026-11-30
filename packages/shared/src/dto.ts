@@ -141,6 +141,8 @@ export interface HealthView {
   silentBeats: number
   factsPerBeat: number
   knowRate: number
+  /** 每拍平均几条 driveHits：长期为 0 = 裁判没在调热度，heat 冻在种子上（30 §4） */
+  driveHitsPerBeat: number
   writeOps: Record<string, number>
   durationBuckets: Record<'0-3' | '4-30' | '31-239' | '240+', number>
   /** 累计降级 notes 条数 */
