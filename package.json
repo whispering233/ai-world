@@ -16,7 +16,6 @@
     "dev:server": "node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-types packages/server/src/index.ts",
     "serve": "node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-types packages/server/src/index.ts",
     "experiment:multi-round": "node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-types scripts/experiment-multi-round.ts",
-    "metrics:prose": "node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-types scripts/prose-metrics.ts",
     "dev:web": "pnpm --filter @ai-world/web dev",
     "build": "pnpm --filter @ai-world/web build"
   },

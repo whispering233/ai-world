@@ -53,28 +53,13 @@ AI_WORLD=westworld pnpm play --beats 20  # 换世界：读 content/westworld.jso
 
 试玩重点看三件事：它有没有记住你上一句、有没有人做你没要求的事、拒绝写得对不对。
 
-### 3.1 体检表必须回答
-
-- `no_rate`（按有风险的 claim 分桶）
-- 写操作分布：`move/transfer/consume/phys/rel/fact/know`
-- `facts/beat`：事实数 / 拍数；配合 `FACT_BUDGET = 12` 看裁判能看多远（≤1.0 = 12 条覆盖一整场 12 拍）
-- `fact` 结构化覆盖率：带 `actor` / `kind` 的 fact 比例；低就说明裁判没按要求填
-- `cacheRead` / `cacheWrite`：provider 报回的缓存命中量；不报时只显示 0，不能推断“没命中”
-- `know_rate`：`know` 占全部写操作的比例
-- `know/claim` 与平均听众数：判断是否又变回逐句广播
-- `duration` 分桶：0–3 / 4–30 / 31–239 / ≥240 分钟
-- 名字泄漏：正文里出现 `player/ann/doc/cody/granny` 等 id 的次数
-- 物质 op 按 actor 拆分（player / NPC）与结束时的净持有变化
-- `item`/持有错误与回滚 notes（例如把显示名当 item id）
-- 空结果、长动作（`duration≥240`，不再要求空 deltas）、每拍墙钟耗时
-
-### 3.2 `--auto` 探针
+### 3.1 `--auto` 探针
 
 回归跑分不能只喂短对话，否则“物质不流动 / 时间钉死”可能只是探针 artifact。探针至少混合四类：
 
 | 类型 | 例子 | 看什么 |
 | :--- | :--- | :--- |
-| 短对话 | “我问老板娘还有没有酒。” | no_rate、人物接话 |
+| 短对话 | “我在吧台要一杯酒。” | 人物是否接话 |
 | 等待 / 谈话 | “我在靠墙的桌边坐了一会儿，等雨小一点。” | duration 是否落在 4–30 分钟 |
 | 物理动作 | “我把两枚银元放在柜台上。” | `transfer/consume/move/phys` 是否出现 |
 | 长动作 | “我趴桌上睡到天亮。” | duration 是否 ≥240，clock 是否推进 |
@@ -121,7 +106,7 @@ node --network-family-autoselection-attempt-timeout=2000 --experimental-strip-ty
 ### 6.1 20 拍回归基线
 
 ```sh
-pnpm experiment:multi-round -- --beats 20 --tag baseline-2x --force
+pnpm experiment:multi-round -- --beats 20 --tag <tag> --force
 ```
 
 单臂（baseline）：只跑当前生产路径，产物在 `data/experiment/<tag>/baseline/`，`report.md` 是汇总与样本；指标定义见 `scripts/experiment-multi-round.ts` 顶部的 `BeatMetrics`。

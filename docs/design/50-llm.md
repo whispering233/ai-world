@@ -71,7 +71,7 @@ Context = { systemPrompt, messages, tools }   可序列化
 | :--- | :--- | :--- |
 | A3 | 裁判的结构化输出 | **已定：tool calling**（`submit_verdict`），参数由 pi-ai 按 JSON Schema 校验；模型没调工具时回退文本 JSON |
 
-裁判**不拆成两步**（判合法 / 记账分开）：拆开会把裁判调用翻倍，而 `no_rate` 偏低可以用 schema 强制字段来治。
+裁判**不拆成两步**（判合法 / 记账分开）：拆开会把裁判调用翻倍，而“判得不严”可以用 schema 强制字段来治。
 
 
 若走 tool calling：这里的"工具"是**输出通道**（`submit_verdict`），不是能力授予——它不给世界增加任何动作，只把输出装进 schema。人物侧永远不出现工具，因此不违反"人物零词表"。
