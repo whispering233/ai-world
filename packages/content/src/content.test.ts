@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { sceneText, validatePack, type CharacterSeed, type ContentPack } from '@ai-world/core'
-import { loadContentPack, STARTER_TOWN_PATH } from './load.ts'
+import { loadContentPack, DEFAULT_PATH } from './load.ts'
 
-const { pack } = loadContentPack(STARTER_TOWN_PATH)
+const { pack } = loadContentPack(DEFAULT_PATH)
 
 function seed(id: string): CharacterSeed {
   const found = pack.characters.find((c) => c.id === id)
@@ -15,18 +15,18 @@ function head(text = ''): string {
 }
 
 describe('validatePack', () => {
-  it('STARTER_TOWN 通过校验', () => {
+  it('WESTWORLD 通过校验', () => {
     expect(validatePack(pack)).toEqual([])
   })
 
   it('缺人物名或物品名时各报一条', () => {
     const broken: ContentPack = {
       ...pack,
-      names: { ...pack.names, ann: '' },
+      names: { ...pack.names, dolores: '' },
       items: { ...pack.items, whiskey: '' },
     }
     const errors = validatePack(broken)
-    expect(errors).toContain('实体 ann 缺少显示名')
+    expect(errors).toContain('实体 dolores 缺少显示名')
     expect(errors).toContain('物品 whiskey 缺少显示名')
   })
 
@@ -60,15 +60,15 @@ describe('validatePack', () => {
     const broken: ContentPack = {
       ...pack,
       characters: [
-        { ...seed('ann'), core: '安'.repeat(401) },
-        { ...seed('doc'), drives: [{ id: 'count-morphine', text: '数吗啡', heat: 1.5 }] },
+        { ...seed('dolores'), core: '德'.repeat(401) },
+        { ...seed('hector'), drives: [{ id: 'count-cattle', text: '数牛', heat: 1.5 }] },
       ],
       world: {
         ...pack.world,
         ledger: {
           ...pack.world.ledger,
           // 子对象一起清空：这条例子只验证“三处各报一条”，不要被引用完整性挡住
-          at: { player: 'saloon', ann: 'saloon', lamp: 'saloon' },
+          at: { player: 'street', dolores: 'street', bar: 'mariposa' },
           holds: {},
           phys: {},
           rel: {},
@@ -80,9 +80,9 @@ describe('validatePack', () => {
     const errors = validatePack(broken)
     expect(errors).toHaveLength(3)
     const text = errors.join('\n')
-    expect(text).toContain('ann 的 core')
-    expect(text).toContain('doc 的 drive count-morphine 的 heat')
-    expect(text).toContain('doc 不在 ledger.at 里')
+    expect(text).toContain('dolores 的 core')
+    expect(text).toContain('hector 的 drive count-cattle 的 heat')
+    expect(text).toContain('hector 不在 ledger.at 里')
   })
 })
 
@@ -95,9 +95,9 @@ describe('validatePack：账本子对象', () => {
   it('地点显示名为空时拒绝保存', () => {
     const broken: ContentPack = {
       ...pack,
-      world: { ...pack.world, places: { ...pack.world.places, saloon: '' } },
+      world: { ...pack.world, places: { ...pack.world.places, mariposa: '' } },
     }
-    expect(validatePack(broken)).toContain('地点 saloon 缺少显示名')
+    expect(validatePack(broken)).toContain('地点 mariposa 缺少显示名')
   })
 
   it('坏掉的 clock / holds / phys / rel / knows 各报一条', () => {
@@ -108,10 +108,10 @@ describe('validatePack：账本子对象', () => {
         ledger: {
           ...pack.world.ledger,
           clock: Number.NaN,
-          holds: { ...pack.world.ledger.holds, ann: { whiskey: -1 } },
+          holds: { ...pack.world.ledger.holds, dolores: { whiskey: -1 } },
           phys: { ...pack.world.ledger.phys, door: { closed: 'yes' as unknown as boolean } },
-          rel: { ...pack.world.ledger.rel, ann: { doc: Number.NaN } },
-          knows: { ...pack.world.ledger.knows, ann: 'f0' as unknown as string[] },
+          rel: { ...pack.world.ledger.rel, dolores: { peter: Number.NaN } },
+          knows: { ...pack.world.ledger.knows, dolores: 'f0' as unknown as string[] },
         },
       },
     }
@@ -120,13 +120,13 @@ describe('validatePack：账本子对象', () => {
     expect(text).toContain('ledger.clock')
     expect(text).toContain('要求非负整数')
     expect(text).toContain('phys.closed')
-    expect(text).toContain('关系 ann → doc 的值不是有限数')
+    expect(text).toContain('关系 dolores → peter 的值不是有限数')
     expect(text).toContain('knows 必须是字符串数组')
   })
 })
 
 describe('validatePack：opening', () => {
-  it('STARTER_TOWN 有 opening，且在字数上限内', () => {
+  it('WESTWORLD 有 opening，且在字数上限内', () => {
     expect([...(pack.opening ?? '')].length).toBeGreaterThan(0)
     expect(validatePack(pack)).toEqual([])
   })
@@ -150,44 +150,43 @@ describe('validatePack：opening', () => {
   })
 })
 
-describe('STARTER_TOWN：物品位置（陈设）', () => {
-  it('柜台 / 铁盒 / 桌子 / 钉子都在 saloon，各自承载的物品与锁态正确', () => {
+describe('WESTWORLD：物品位置（陈设）', () => {
+  it('吧台 / 牌桌 / 钢琴 / 门都在 mariposa，谷仓在 ranch，承载与状态正确', () => {
     const { ledger } = pack.world
-    expect([ledger.at['counter'], ledger.at['strongbox'], ledger.at['table'], ledger.at['hook']]).toEqual([
-      'saloon',
-      'saloon',
-      'saloon',
-      'saloon',
+    expect([ledger.at['bar'], ledger.at['table'], ledger.at['piano'], ledger.at['door']]).toEqual([
+      'mariposa',
+      'mariposa',
+      'mariposa',
+      'mariposa',
     ])
-    expect(ledger.holds['counter']).toEqual({ whiskey: 3, cup: 2 })
-    expect(ledger.holds['strongbox']).toEqual({ 'ledger-book': 1 })
-    expect(ledger.holds['table']).toEqual({ cup: 1 })
-    expect(ledger.holds['player']).toEqual({ 'silver-dollar': 2, coat: 1 })
-    expect(ledger.holds['granny']).toEqual({ keys: 1, rag: 1 })
-    expect(ledger.phys['strongbox']).toEqual({ locked: true, open: false })
+    expect(ledger.at['barn']).toBe('ranch')
+    expect(ledger.holds['bar']).toEqual({ whiskey: 4, cup: 6 })
+    expect(ledger.holds['table']).toEqual({ cards: 1 })
+    expect(ledger.holds['player']).toEqual({ revolver: 1 })
+    expect(ledger.holds['dolores']).toEqual({ milk: 1 })
+    expect(ledger.phys['piano']).toEqual({ playing: true })
+    expect(ledger.phys['door']).toEqual({ closed: true })
     expect(pack.items['cup']).toBe('杯子')
-    expect(pack.items['coat']).toBe('湿外套')
-    expect(pack.items['rag']).toBe('抹布')
-    expect(pack.names['counter']).toBe('柜台')
-    expect(pack.names['strongbox']).toBe('铁盒')
-    expect(pack.names['table']).toBe('桌子')
-    expect(pack.names['hook']).toBe('门边钉子')
+    expect(pack.items['cards']).toBe('纸牌')
+    expect(pack.items['milk']).toBe('炼乳罐头')
+    expect(pack.names['bar']).toBe('吧台')
+    expect(pack.names['table']).toBe('牌桌')
+    expect(pack.names['piano']).toBe('自动钢琴')
+    expect(pack.names['barn']).toBe('谷仓')
   })
 
-  it('陈设不是人物：ann 手上只有一只杯子，账本与酒瓶已挪到陈设上', () => {
-    expect(pack.world.ledger.holds['ann']).toEqual({ cup: 1, rag: 1 })
+  it('陈设不是人物：吧台/牌桌/钢琴/门/谷仓都不在 characters 里', () => {
     const people = new Set(pack.characters.map((c) => c.id))
-    for (const fixture of ['counter', 'strongbox', 'table', 'hook']) expect(people.has(fixture)).toBe(false)
+    for (const fixture of ['bar', 'table', 'piano', 'door', 'barn']) expect(people.has(fixture)).toBe(false)
     expect(validatePack(pack)).toEqual([])
   })
 })
-
 describe('两人的可区分性', () => {
   it('core 开头 12 字与 voice 都不相同', () => {
-    const ann = seed('ann')
-    const doc = seed('doc')
-    expect(head(ann.core)).not.toBe(head(doc.core))
-    expect(ann.voice).not.toBe(doc.voice)
+    const dolores = seed('dolores')
+    const peter = seed('peter')
+    expect(head(dolores.core)).not.toBe(head(peter.core))
+    expect(dolores.voice).not.toBe(peter.voice)
   })
 })
 
@@ -195,10 +194,10 @@ describe('validatePack：background', () => {
   it('合法 background 通过；空串与缺失同义', () => {
     const ok: ContentPack = {
       ...pack,
-      background: { premise: '禁酒令时期的西部小镇。', places: { saloon: '吧台在左手边，灯下有一圈潮气。' } },
+      background: { premise: '甜水镇在沙漠边上。', places: { mariposa: '吧台在右手边，台面后面立着酒架。' } },
     }
     expect(validatePack(ok)).toEqual([])
-    expect(validatePack({ ...pack, background: { premise: '   ', places: { saloon: '' } } })).toEqual([])
+    expect(validatePack({ ...pack, background: { premise: '   ', places: { mariposa: '' } } })).toEqual([])
   })
 
   it('premise 超长报出实际字数', () => {
@@ -208,8 +207,8 @@ describe('validatePack：background', () => {
   })
 
   it('地点描述超长报出实际字数', () => {
-    expect(validatePack({ ...pack, background: { places: { saloon: '雨'.repeat(201) } } })).toEqual([
-      'background.places.saloon 是 201 字，要求 ≤ 200',
+    expect(validatePack({ ...pack, background: { places: { mariposa: '雨'.repeat(201) } } })).toEqual([
+      'background.places.mariposa 是 201 字，要求 ≤ 200',
     ])
   })
 
@@ -226,8 +225,8 @@ describe('validatePack：background', () => {
     expect(validatePack({ ...pack, background: { places: [] as unknown as Record<string, string> } })).toEqual([
       'background.places 必须是对象',
     ])
-    expect(validatePack({ ...pack, background: { places: { saloon: 42 as unknown as string } } })).toEqual([
-      'background.places.saloon 必须是字符串',
+    expect(validatePack({ ...pack, background: { places: { mariposa: 42 as unknown as string } } })).toEqual([
+      'background.places.mariposa 必须是字符串',
     ])
   })
 
@@ -245,32 +244,32 @@ describe('sceneText：地点卡按当前地点整体替换', () => {
     ...pack,
     background: {
       places: {
-        saloon: '吧台在左手边，灯下有一圈潮气。',
-        street: '雨把街灯压成一团黄，水沿着车辙往低处走。',
+        street: '主街是一条被晒白的木板路，风里有铁和马的味道。',
+        mariposa: '吧台在右手边，台面后面立着酒架。',
       },
     },
   }
 
-  it('玩家在酒馆时只有酒馆卡，在场行只列人', () => {
+  it('玩家在主街时只有主街卡，在场行只列人', () => {
     const text = sceneText(withCards, structuredClone(pack.world))
-    expect(text).toContain('吧台在左手边')
-    expect(text).not.toContain('雨把街灯压成一团黄')
-    expect(text).toContain('酒馆：你、安、道森医生、科迪、格蕾妮在场。')
+    expect(text).toContain('主街是一条被晒白的木板路')
+    expect(text).not.toContain('吧台在右手边')
+    expect(text).toContain('甜水镇主街：你、德洛丽丝、泰迪、黑衣人在场。')
   })
 
-  it('玩家走到街道后换成街道卡，旧卡一个字都不留', () => {
+  it('玩家走进酒馆后换成酒馆卡，旧卡一个字都不留', () => {
     const world = structuredClone(pack.world)
-    world.ledger.at[pack.player] = 'street'
+    world.ledger.at[pack.player] = 'mariposa'
     const text = sceneText(withCards, world)
-    expect(text.startsWith('雨把街灯压成一团黄')).toBe(true)
-    expect(text).not.toContain('吧台在左手边')
-    expect(text).toContain('街道：你在场。')
+    expect(text.startsWith('吧台在右手边')).toBe(true)
+    expect(text).not.toContain('主街是一条被晒白的木板路')
+    expect(text).toContain('Mariposa 酒馆：你、梅芙、赫克托在场。')
   })
 
   it('没写卡的地点不回退到别处文字', () => {
-    const onlySaloon: ContentPack = { ...pack, background: { places: { saloon: '吧台在左手边。' } } }
+    const onlyMariposa: ContentPack = { ...pack, background: { places: { mariposa: '吧台在右手边。' } } }
     const world = structuredClone(pack.world)
     world.ledger.at[pack.player] = 'street'
-    expect(sceneText(onlySaloon, world)).toBe('街道：你在场。')
+    expect(sceneText(onlyMariposa, world)).toBe('甜水镇主街：你、德洛丽丝、泰迪、黑衣人在场。')
   })
 })

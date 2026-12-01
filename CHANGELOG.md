@@ -39,6 +39,7 @@
 - 换地点后 prompt 仍挂着上一个地点的现场描述（全局 `scene` 单串）；现在按当前地点的卡整体替换，没写卡的地点不回退。
 
 ### Removed
+- `content/starter-town.json` 与它在本机的存档：世界只剩「甜水镇」一个包，进程默认世界随之改成 `westworld`。
 - `scene` 与 `world.ambient` 字段：类型、作者壳与两份内容包同步移除；现场描述改由地点卡承担，天气写进世界基底。
 - 同拍多轮（`crossTalk`）：认知字段、提示分支与脚本三臂一并删除，实验脚本收敛成单臂基线。
 - `docs/research/` 全部文档：基线数字并入 `docs/design/backlog.md` 的指标表，产物只留 `data/experiment/`（不入库）。

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { ContentPack } from '@ai-world/core'
-import { CONTENT_DIR, loadContentPack, STARTER_TOWN_PATH } from './load.ts'
+import { CONTENT_DIR, loadContentPack, DEFAULT_PATH } from './load.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ai-world-content-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }))
@@ -18,13 +18,13 @@ function write(pack: ContentPack): string {
 }
 
 function base(): ContentPack {
-  return loadContentPack(STARTER_TOWN_PATH).pack
+  return loadContentPack(DEFAULT_PATH).pack
 }
 
 describe('loadContentPack', () => {
   it('合法包加载成功，同一文件两次哈希相同', () => {
-    const a = loadContentPack(STARTER_TOWN_PATH)
-    const b = loadContentPack(STARTER_TOWN_PATH)
+    const a = loadContentPack(DEFAULT_PATH)
+    const b = loadContentPack(DEFAULT_PATH)
     expect(a.hash).toBe(b.hash)
     expect(a.hash).toMatch(/^[0-9a-f]{16}$/)
   })
@@ -48,13 +48,13 @@ describe('loadContentPack', () => {
 
   it('缺显示名时抛出，错误里带字段名', () => {
     const pack = base()
-    pack.names = { ...pack.names, ann: '' }
+    pack.names = { ...pack.names, dolores: '' }
     expect(() => loadContentPack(write(pack))).toThrow(/显示名/)
   })
 
   it('at 指向未知地点时抛出，错误里带字段名', () => {
     const pack = base()
-    pack.world = { ...pack.world, ledger: { ...pack.world.ledger, at: { ...pack.world.ledger.at, ann: 'nowhere' } } }
+    pack.world = { ...pack.world, ledger: { ...pack.world.ledger, at: { ...pack.world.ledger.at, dolores: 'nowhere' } } }
     expect(() => loadContentPack(write(pack))).toThrow(/places/)
   })
 })

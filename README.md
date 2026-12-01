@@ -39,7 +39,7 @@ pnpm serve     # 打开 http://127.0.0.1:8787
 - `Ctrl/Cmd+Shift+D` 或 `⋯` 菜单切作者视图；切换不重置正文与输入框，滚动位置靠 localStorage 恢复。
 - 想改前端代码：两个终端跑 `pnpm dev:server` + `pnpm dev:web`，打开 `http://127.0.0.1:5173`（Vite 热更新，`/api` 反代到 8787）。
 
-世界数据在 `data/<world>/`（`journal.jsonl` + `passage.jsonl`，不入库），内容在 `content/<world>.json`（git 跟踪）。开新局时选的包决定读哪个文件、写哪个目录；进程默认包由 `AI_WORLD` 决定（缺省 `starter-town`）。删掉 `data/<world>/` 就是那个世界的干净存档；服务端重启会自动从 journal 重放续跑。
+世界数据在 `data/<world>/`（`journal.jsonl` + `passage.jsonl`，不入库），内容在 `content/<world>.json`（git 跟踪）。开新局时选的包决定读哪个文件、写哪个目录；进程默认包由 `AI_WORLD` 决定（缺省 `westworld`）。删掉 `data/<world>/` 就是那个世界的干净存档；服务端重启会自动从 journal 重放续跑。
 
 也可以只用 CLI 跑世界层、出体检表：
 

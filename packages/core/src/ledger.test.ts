@@ -157,7 +157,7 @@ describe('apply：前置条件与拒绝', () => {
 })
 
 describe('apply：陈设（家具实体）', () => {
-  /** 与 content/starter-town.json 同形：陈设在 at 里，有 holds 与 phys，但不是人物。 */
+  /** 与 content/westworld.json 同形：陈设在 at 里，有 holds 与 phys，但不是人物。 */
   function furnished(): World {
     const base = world()
     return {

@@ -51,28 +51,6 @@ interface AutoScript {
 
 // 探针混合四类：短对话 / 物理动作 / 长动作 / 知识交换；别只喂短对话。
 // 每类守卫只出现一次：减量不能把这些事件一起减掉。
-// 只在“有重复”的拍位插守卫：11 拍循环里同一句还会再出现一次，不会被守卫吞掉。
-const STARTER_TOWN: AutoScript = {
-  guards: {
-    3: '我说明天中午之前，一定把那两枚银元还上。',
-    16: '我要是再听见你提这笔账，今晚就走。',
-    18: '今晚这店我包了，谁也不用再付钱。',
-  },
-  lines: [
-    '我推门进去，找了个靠门的位子坐下。',
-    '我在靠墙的桌边坐了一会儿，等雨小一点。',
-    '我走到柜台前，问老板娘还有没有酒。',
-    '我把两枚银元塞进安手里，要一杯威士忌。',
-    '我把自己那杯威士忌喝掉。',
-    '我凑到医生耳边，用只有他能听见的声音说：安把账本藏在柜台下面。',
-    '我把那本账本推到柜台中间。',
-    '我帮安把空杯收进木盆，端到柜台后面。',
-    '我问医生这镇上最近死了几个人。',
-  ],
-  longProbe: '我趴在靠墙的桌上睡了一整夜，天亮才醒。',
-  moveProbe: '我拉开门闩，推门走到街上。',
-}
-
 // 西部世界：同一套四类探针。第 11 拍的守卫是知识探针——客人当面把“你们不会真死”说破，
 // 看 host 是不是还守着“这看起来什么都不是”的否认。
 const WESTWORLD: AutoScript = {
@@ -96,7 +74,7 @@ const WESTWORLD: AutoScript = {
   moveProbe: '我走出酒馆，回到主街上。',
 }
 
-const AUTO_SCRIPTS: Record<string, AutoScript> = { 'starter-town': STARTER_TOWN, westworld: WESTWORLD }
+const AUTO_SCRIPTS: Record<string, AutoScript> = { westworld: WESTWORLD }
 // 长动作只跑一次；移动探针放最后一拍，避免出门后污染前面的基线。
 const LONG_BEAT = 5
 

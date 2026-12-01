@@ -99,7 +99,7 @@ POST /api/beat（有玩家主张）/ POST /api/advance（无玩家主张）
 | 玩家选包 | 在「新的一局」里选（`POST /api/reset {world}`）；缺省 = 当前世界。包列表随 `GET /api/session` 下发 |
 | 存档隔离 | 每个世界一个 `data/<world>/`。切包 = 换目录：旧世界的 journal 不会被新包读到（否则实体 op 全失败、`fact` 却会作为孤儿事实渗进来） |
 | 切包闸门 | 先 `loadContentPack(content/<world>.json)` 校验，再清日志、再重建；校验失败整局不动 |
-| 进程默认 | `AI_WORLD` 决定进程首次启动读哪个包（缺省 `starter-town`）；指向不存在的包直接启动失败 |
+| 进程默认 | `AI_WORLD` 决定进程首次启动读哪个包（缺省 `westworld`）；指向不存在的包直接启动失败 |
 
 保存后的三选一：**开新局（推荐）/ 只保存，本局不变 / 取消**。后两项都是"本局不变"。
 

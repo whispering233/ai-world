@@ -135,7 +135,7 @@ const HEALTH: HealthView = {
   degraded: 1,
 }
 
-const CONTENT: ContentStatusView = { path: 'content/starter-town.json', activeHash: 'aaa', diskHash: 'bbb', changed: true }
+const CONTENT: ContentStatusView = { path: 'content/westworld.json', activeHash: 'aaa', diskHash: 'bbb', changed: true }
 
 /** 把某一拍的玩家 claim 改成“对某人说”；不改原 fixture，旧日志那几条仍然没有 to。 */
 function withPlayerTo(journal: JournalEntry[], to: string): JournalEntry[] {

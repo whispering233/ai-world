@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ChatRequest, ChatResult, Llm } from '@ai-world/core'
-import { loadContentPack, STARTER_TOWN_PATH } from '@ai-world/content'
+import { loadContentPack, DEFAULT_PATH } from '@ai-world/content'
 import { createSession, type Session } from '../session.ts'
 import { beatRoutes } from './beat.ts'
 
@@ -29,10 +29,10 @@ function tmpDir(): string {
 /** 用真实内容包开局：路由层只关心 HTTP 契约，不关心 fixture 人物的 core 有多长。 */
 function session(llm: Llm): Session {
   const dir = tmpDir()
-  const { pack } = loadContentPack(STARTER_TOWN_PATH)
+  const { pack } = loadContentPack(DEFAULT_PATH)
   return createSession({
-    worlds: [{ id: 'starter-town', title: pack.title, dir, contentPath: STARTER_TOWN_PATH }],
-    world: 'starter-town',
+    worlds: [{ id: 'westworld', title: pack.title, dir, contentPath: DEFAULT_PATH }],
+    world: 'westworld',
     pack,
     llm,
   })
@@ -131,9 +131,9 @@ describe('POST /beat：SSE 帧', () => {
 
 describe('POST /beat：对谁说（to）', () => {
   it('body 的 to 一路到 passage 帧：客户端只看到显示名', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我把两枚银元塞进安手里。","to":"安"}')
+    const res = await post(session(stubLlm()), '{"text":"我把两枚银元塞进德洛丽丝手里。","to":"德洛丽丝"}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
-    expect(passage.playerTo).toBe('安')
+    expect(passage.playerTo).toBe('德洛丽丝')
   })
 
   it('不定 to 或 to 是空白，且正文没提人：都是所有人，passage 帧没有 playerTo', async () => {
@@ -145,31 +145,31 @@ describe('POST /beat：对谁说（to）', () => {
   })
 
   it('to 是空白且正文只提到一个人：仍然自动聚焦', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我走到安面前，把银元放下。","to":"   "}')
+    const res = await post(session(stubLlm()), '{"text":"我走到德洛丽丝面前，把银元放下。","to":"   "}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
-    expect(passage.playerTo).toBe('安')
+    expect(passage.playerTo).toBe('德洛丽丝')
   })
 
   it('没发 to 但正文里只提到一个人：那个人就是聚焦目标', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我走到安面前，把银元放下。"}')
+    const res = await post(session(stubLlm()), '{"text":"我走到德洛丽丝面前，把银元放下。"}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
-    expect(passage.playerTo).toBe('安')
+    expect(passage.playerTo).toBe('德洛丽丝')
   })
 
   it('没发 to 但正文里提到两个人：不猜，仍是所有人', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我对安和科迪说话。"}')
+    const res = await post(session(stubLlm()), '{"text":"我对德洛丽丝和泰迪说话。"}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
     expect(passage).not.toHaveProperty('playerTo')
   })
 
-  it('显式 to 优先：正文只提到安，to 点的是科迪', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我看看安，却什么也没说。","to":"科迪"}')
+  it('显式 to 优先：正文只提到德洛丽丝，to 点的是泰迪', async () => {
+    const res = await post(session(stubLlm()), '{"text":"我看看德洛丽丝，却什么也没说。","to":"泰迪"}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
-    expect(passage.playerTo).toBe('科迪')
+    expect(passage.playerTo).toBe('泰迪')
   })
 
-  it('显式 to 对不上人不回退自动聚焦：正文提到安也仍是所有人', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我朝安那边喊了一声。","to":"不存在"}')
+  it('显式 to 对不上人不回退自动聚焦：正文提到德洛丽丝也仍是所有人', async () => {
+    const res = await post(session(stubLlm()), '{"text":"我朝德洛丽丝那边喊了一声。","to":"不存在"}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
     expect(passage).not.toHaveProperty('playerTo')
   })
@@ -185,27 +185,27 @@ describe('POST /beat：对谁说（to）', () => {
 
 /** 「自动」与「所有人」是两个意图：前者允许服务端按正文推断，后者不允许（C11） */
 describe('POST /beat：显式所有人（all）', () => {
-  it('all:true 时不按正文推断：正文只提到安也没有 playerTo', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我走到安面前。","all":true}')
+  it('all:true 时不按正文推断：正文只提到德洛丽丝也没有 playerTo', async () => {
+    const res = await post(session(stubLlm()), '{"text":"我走到德洛丽丝面前。","all":true}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
     expect(passage).not.toHaveProperty('playerTo')
   })
 
-  it('all:false 与缺省同义：正文只提到安就聚焦到他', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我走到安面前。","all":false}')
+  it('all:false 与缺省同义：正文只提到德洛丽丝就聚焦到他', async () => {
+    const res = await post(session(stubLlm()), '{"text":"我走到德洛丽丝面前。","all":false}')
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
-    expect(passage.playerTo).toBe('安')
+    expect(passage.playerTo).toBe('德洛丽丝')
   })
 
   it('all:true 与空白 to 不冲突：空白 to 本来就等于没给', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我走到安面前。","all":true,"to":"   "}')
+    const res = await post(session(stubLlm()), '{"text":"我走到德洛丽丝面前。","all":true,"to":"   "}')
     expect(res.status).toBe(200)
     const passage = JSON.parse(dataOf(await res.text(), 'passage')[0] ?? '{}') as { playerTo?: string }
     expect(passage).not.toHaveProperty('playerTo')
   })
 
   it('all:true 与 to 互斥：同时给当事人就是 400 E_INVALID_BODY', async () => {
-    const res = await post(session(stubLlm()), '{"text":"我走到安面前。","all":true,"to":"安"}')
+    const res = await post(session(stubLlm()), '{"text":"我走到德洛丽丝面前。","all":true,"to":"德洛丽丝"}')
     expect(res.status).toBe(400)
     expect(await res.json()).toMatchObject({ code: 'E_INVALID_BODY' })
   })

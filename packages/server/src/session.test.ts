@@ -119,13 +119,13 @@ afterEach(() => {
 })
 
 /**
- * 单世界的会话：`worlds` 只有 starter-town。
+ * 单世界的会话：`worlds` 只有 westworld。
  * 世界 id 与目录/内容包解耦，换包的用例才需要两个世界。
  */
 function singleWorld(dir: string, contentPath: string, value: ContentPack, llm: Llm, timeoutMs?: number): Session {
   return createSession({
-    worlds: [{ id: 'starter-town', title: value.title, dir, contentPath }],
-    world: 'starter-town',
+    worlds: [{ id: 'westworld', title: value.title, dir, contentPath }],
+    world: 'westworld',
     pack: value,
     llm,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
@@ -659,10 +659,10 @@ describe('换世界（开新局选包）', () => {
     packB: ContentPack
   }
 
-  /** 两个世界各一份临时目录与内容包：starter-town 是当前，other 是可选。 */
+  /** 两个世界各一份临时目录与内容包：westworld 是当前，other 是可选。 */
   function twoWorldSession(): TwoWorlds {
     const root = tmpDir()
-    const dirA = join(root, 'starter-town')
+    const dirA = join(root, 'westworld')
     const dirB = join(root, 'other')
     const packA = pack()
     const packB: ContentPack = { ...pack(), title: '另一间酒馆' }
@@ -672,10 +672,10 @@ describe('换世界（开新局选包）', () => {
     writeFileSync(pathB, JSON.stringify(packB, null, 2))
     const session = createSession({
       worlds: [
-        { id: 'starter-town', title: packA.title, dir: dirA, contentPath: pathA },
+        { id: 'westworld', title: packA.title, dir: dirA, contentPath: pathA },
         { id: 'other', title: packB.title, dir: dirB, contentPath: pathB },
       ],
-      world: 'starter-town',
+      world: 'westworld',
       pack: packA,
       llm: stubLlm(),
     })
@@ -750,8 +750,8 @@ describe('换世界（开新局选包）', () => {
   it('view().worlds：按 id 升序，active 恰好一条，切换后跟着挪', () => {
     const { session } = twoWorldSession()
     const worlds = session.view().worlds ?? []
-    expect(worlds.map((world) => world.id)).toEqual(['other', 'starter-town'])
-    expect(worlds.filter((world) => world.active).map((world) => world.id)).toEqual(['starter-town'])
+    expect(worlds.map((world) => world.id)).toEqual(['other', 'westworld'])
+    expect(worlds.filter((world) => world.active).map((world) => world.id)).toEqual(['westworld'])
 
     session.reset('other')
 

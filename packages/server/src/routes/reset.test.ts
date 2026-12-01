@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Llm } from '@ai-world/core'
-import { STARTER_TOWN_PATH, loadContentPack } from '@ai-world/content'
+import { DEFAULT_PATH, loadContentPack } from '@ai-world/content'
 import { createSession, type Session } from '../session.ts'
 import { resetRoutes } from './reset.ts'
 
@@ -29,10 +29,10 @@ function tmpDir(): string {
 /** 只有一个已知世界：`nope` 这类 id 因此必然落在 `E_UNKNOWN_WORLD`。 */
 function session(): Session {
   const dir = tmpDir()
-  const { pack } = loadContentPack(STARTER_TOWN_PATH)
+  const { pack } = loadContentPack(DEFAULT_PATH)
   return createSession({
-    worlds: [{ id: 'starter-town', title: pack.title, dir, contentPath: STARTER_TOWN_PATH }],
-    world: 'starter-town',
+    worlds: [{ id: 'westworld', title: pack.title, dir, contentPath: DEFAULT_PATH }],
+    world: 'westworld',
     pack,
     llm: throwOnCall(),
   })
@@ -108,10 +108,11 @@ describe('POST /reset：世界选择', () => {
 
   it('已知世界照常重开：响应 title 是当前包的标题', async () => {
     const target = session()
-    const res = await post(target, { body: '{"world":"starter-town"}', contentType: 'application/json' })
+    const res = await post(target, { body: '{"world":"westworld"}', contentType: 'application/json' })
     const body = (await res.json()) as { code: string; data: { title: string; clock: number } }
     expect(res.status).toBe(200)
     expect(body.data.title).toBe(target.view().title)
-    expect(body.data.clock).toBe(0)
+    // 内容包自带的起始 clock（westworld 不是 0）
+    expect(body.data.clock).toBe(loadContentPack(DEFAULT_PATH).pack.world.ledger.clock)
   })
 })

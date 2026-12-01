@@ -17,7 +17,7 @@ export function isWorldId(world: string): boolean {
 }
 
 /** 缺省世界：只在进程启动时读一次，不记玩家选过什么。 */
-export const DEFAULT_WORLD = 'starter-town'
+export const DEFAULT_WORLD = 'westworld'
 
 /** `content/` 目录的绝对路径：服务端启动时在这里扫出可开的世界。 */
 export const CONTENT_DIR = fileURLToPath(new URL('../../../content/', import.meta.url))
@@ -28,8 +28,8 @@ export function contentPathFor(world: string): string {
   return fileURLToPath(new URL(`../../../content/${world}.json`, import.meta.url))
 }
 
-/** 仓库根的默认世界内容。 */
-export const STARTER_TOWN_PATH = contentPathFor(DEFAULT_WORLD)
+/** 缺省世界的内容包路径（仓库里真实存在的那一份，测试也拿它当真实内容包）。 */
+export const DEFAULT_PATH = contentPathFor(DEFAULT_WORLD)
 
 /** 键排序后的 JSON：同一份内容不论键序如何，哈希都相同。 */
 function canonical(value: unknown): string {

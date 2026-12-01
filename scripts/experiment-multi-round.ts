@@ -31,12 +31,12 @@ import { openStore } from '@ai-world/core'
 import { narrationEvents, narrateRound, roundPrefix } from '@ai-world/core'
 import type { StopDecision } from '@ai-world/core'
 import { seedCharacters } from '@ai-world/core'
-import { loadContentPack, STARTER_TOWN_PATH } from '@ai-world/content'
+import { loadContentPack, DEFAULT_PATH } from '@ai-world/content'
 import type { Character, EntId, World } from '@ai-world/core'
 import { detectConflicts } from './conflicts.ts'
 import { focusTargetOf } from './focus-target.ts'
 
-const { pack } = loadContentPack(STARTER_TOWN_PATH)
+const { pack } = loadContentPack(DEFAULT_PATH)
 
 type Arm = 'baseline'
 
@@ -184,7 +184,7 @@ function describeScene(world: World): string {
     .map(([ent]) => ent)
   const lit = world.ledger.phys['lamp']?.['lit'] === true ? '灯还亮着' : '灯已经灭了'
   const line = `酒馆里：${present.map((ent) => pack.names[ent] ?? ent).join('、')}。${lit}。外面的雨没停。`
-  // 驱动脚本自带的 starter-town 现场（不是 sceneText）：换地点后仍写“酒馆”，
+  // 驱动脚本自带的现场（不是 sceneText）：换地点后仍写“酒馆”，
   // 所以背景注入的定量对比要先把它换成共享的 sceneText（backlog §1）。
   return line
 }
