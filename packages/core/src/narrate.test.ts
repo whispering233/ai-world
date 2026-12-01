@@ -101,7 +101,7 @@ describe('渲染提示词：只写本拍有变化的东西', () => {
     await narrator.narrate(input())
     const system = seen[0]?.system ?? ''
     expect(system).toContain(
-      '9. 只写这一拍有变化的东西：本拍结果里没有出现的人、物、陈设一律不写——不补“谁的手还按在哪”“雨还在下”“灯还亮着”这类没有变化的状态，也不把全场再清点一遍。',
+      '9. 只写这一回合有变化的东西：结果里没有出现的人、物、陈设一律不写——不补“谁的手还按在哪”“雨还在下”“灯还亮着”这类没有变化的状态，也不把全场再清点一遍。',
     )
   })
 
@@ -114,7 +114,7 @@ describe('渲染提示词：只写本拍有变化的东西', () => {
     expect(system).not.toContain('3. 补光照、动作、语气可以；')
   })
 
-  it('规则 5/6/7/8 的措辞逐字未变', async () => {
+  it('规则 5/6/7 的措辞逐字未变', async () => {
     const { narrator, seen } = capture()
     await narrator.narrate(input())
     const system = seen[0]?.system ?? ''
@@ -122,33 +122,35 @@ describe('渲染提示词：只写本拍有变化的东西', () => {
     expect(system).toContain('6. 每个 [已落账] 的动作都必须在正文里至少出现一次，哪怕只是一句背景。')
     expect(system).toContain('7. 按给出的顺序写，不要逐条复述：不要一个动作一段。')
     expect(system).toContain(
-      '8. 连续段落：如果这一拍不是玩家刚开口的那一拍（提示会说明是第几段），只写这一拍新增的变化——不要重新描写现场、不要总结全局、不要收尾。你也不知道后面还有没有一段，所以不要写“这一夜就这样过去了”这类收束句。',
+      '8. 这一回合你只写一次：写到这一回合结束就停，不要写“这一夜就这样过去了”这类收束句，也不要替下一回合开头。',
     )
   })
 })
 
-describe('渲染提示词：连续段落（决策 #57）', () => {
-  it('玩家那一拍（sincePlayer 0）不加连续段落提示', async () => {
+describe('渲染提示词：一条 passage 写一个回合（决策 #61）', () => {
+  it('不再出现“第 N 段”的连续性提示', async () => {
     const { narrator, seen } = capture()
-    await narrator.narrate({ ...input(), sincePlayer: 0 })
-    expect(seen[0]?.messages[0]?.content ?? '').not.toContain('段')
-  })
-
-  it('自走拍带上“第 N 段”，并说明不重描现场、不收尾', async () => {
-    const { narrator, seen } = capture()
-    await narrator.narrate({ ...input(), sincePlayer: 2 })
+    await narrator.narrate(input())
     const user = seen[0]?.messages[0]?.content ?? ''
-    expect(user).toContain('第 2 段')
-    expect(user).toContain('不重新描写现场')
-    expect(user).toContain('不收尾')
+    expect(user).not.toContain('第 1 段')
+    expect(user).not.toContain('不重新描写现场')
   })
 
-  it('system 里写着连续段落规则', async () => {
+  it('输入写的是“这一回合过去的时间 / 这一回合的结果”', async () => {
+    const { narrator, seen } = capture()
+    await narrator.narrate(input())
+    const user = seen[0]?.messages[0]?.content ?? ''
+    expect(user).toContain('这一回合过去的时间')
+    expect(user).toContain('这一回合的结果')
+    expect(user).not.toContain('这一拍')
+  })
+
+  it('system 里写着“一回合只写一次、不收尾”', async () => {
     const { narrator, seen } = capture()
     await narrator.narrate(input())
     const system = seen[0]?.system ?? ''
-    expect(system).toContain('连续段落')
-    expect(system).toContain('不要收尾')
+    expect(system).toContain('这一回合你只写一次')
+    expect(system).toContain('不要写“这一夜就这样过去了”')
   })
 })
 

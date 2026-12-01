@@ -25,12 +25,11 @@ export interface NarrationInput {
   sceneText: string
   /** 世界基底（作者层）：给旁白定时代/地域/基调；缺省不注入 */
   premise?: string
-  events: NarrationEvent[]
   /**
-   * 玩家上一次开口之后的第几段（玩家那一拍为 0）。
-   * 自走序列里旁白只写这一拍的增量：不重描现场、不收尾（决策 #57）。
+   * 本回合的判定（决策 #61）：一个回合只调用一次旁白，events 覆盖整回合，
+   * 不只是最后一拍。顺序由调用方按 `referee.order` 拼好。
    */
-  sincePlayer?: number
+  events: NarrationEvent[]
 }
 
 export interface Narrator {
@@ -75,8 +74,8 @@ const NARRATOR_SYSTEM = `你是这个世界的叙述者。你把裁判已经判�
 5. 一拍的独立人物段落最多两段；其余已落账的动作并进背景，不要一人一段。
 6. 每个 [已落账] 的动作都必须在正文里至少出现一次，哪怕只是一句背景。
 7. 按给出的顺序写，不要逐条复述：不要一个动作一段。
-8. 连续段落：如果这一拍不是玩家刚开口的那一拍（提示会说明是第几段），只写这一拍新增的变化——不要重新描写现场、不要总结全局、不要收尾。你也不知道后面还有没有一段，所以不要写“这一夜就这样过去了”这类收束句。
-9. 只写这一拍有变化的东西：本拍结果里没有出现的人、物、陈设一律不写——不补“谁的手还按在哪”“雨还在下”“灯还亮着”这类没有变化的状态，也不把全场再清点一遍。`
+8. 这一回合你只写一次：写到这一回合结束就停，不要写“这一夜就这样过去了”这类收束句，也不要替下一回合开头。
+9. 只写这一回合有变化的东西：结果里没有出现的人、物、陈设一律不写——不补“谁的手还按在哪”“雨还在下”“灯还亮着”这类没有变化的状态，也不把全场再清点一遍。`
 
 /** 落账标记：缺省不标，免得把已落账的动作说成未成立。 */
 function tag(e: NarrationEvent): string {
@@ -87,13 +86,8 @@ function tag(e: NarrationEvent): string {
 function buildPrompt(input: NarrationInput): string {
   const elapsed = input.clockAfter - input.clockBefore
   const events = input.events.map((e) => `- ${tag(e)}${e.name ?? e.actor}：${e.text} → ${e.outcome}`).join('\n')
-  const since = input.sincePlayer ?? 0
-  const continuity =
-    since === 0
-      ? ''
-      : `\n这是你上一次落笔之后玩家没有开口的第 ${since} 段：只写这一拍新增的变化，不重新描写现场，也不收尾。`
   const backdrop = input.premise === undefined || input.premise.trim() === '' ? '' : `世界背景：\n${input.premise.trim()}\n\n`
-  return `${backdrop}现场：\n${input.sceneText}\n\n这一拍过去的时间：${elapsed} 分钟（换算成相对说法，不要写出数字时刻）\n\n这一拍的结果：\n${events}${continuity}`
+  return `${backdrop}现场：\n${input.sceneText}\n\n这一回合过去的时间：${elapsed} 分钟（换算成相对说法，不要写出数字时刻）\n\n这一回合的结果：\n${events}`
 }
 
 export function createNarrator(llm: Llm): Narrator {

@@ -87,6 +87,90 @@ function base(store: Store, referee: RefereeOutput[]): BeatInput {
   }
 }
 
+describe('runBeat：回合级旁白（决策 #61）', () => {
+  it('final 缺省时照旧每拍写一条 passage', async () => {
+    const store = tmpStore()
+    const r = await runBeat(base(store, [{ order: ['ann'], verdicts: [], observations: {}, driveHits: [] }]))
+    expect(r.passage).not.toBe('')
+    expect(store.readPassage().length).toBe(1)
+  })
+
+  it('final:false 不调旁白、不写 passage，但账本与 journal 照旧', async () => {
+    const store = tmpStore()
+    const input = base(store, [{ order: ['ann'], verdicts: [], observations: {}, driveHits: [] }])
+    let calls = 0
+    const r = await runBeat({
+      ...input,
+      final: false,
+      deps: { ...input.deps, narrator: { narrate: async () => { calls += 1; return { text: '不该出现', absoluteTime: [] } } } },
+    })
+    expect(calls).toBe(0)
+    expect(r.passage).toBe('')
+    expect(r.outcome).toBe('settled')
+    expect(r.journalSeq).toBeGreaterThan(0)
+    expect(store.readPassage()).toHaveLength(0)
+    expect(store.readJournal().filter((e) => e.type === 'beat')).toHaveLength(1)
+  })
+
+  it('回合末拍的事件覆盖前面几拍：从 journal 回溯到有玩家 claim 的拍', async () => {
+    const store = tmpStore()
+    const judge = okJudge()
+    // 玩家拍（回合开头）：final:false，不出正文
+    await runBeat({
+      ...base(store, []),
+      playerClaim: '我把账本推过去',
+      final: false,
+      deps: { ...base(store, []).deps, referee: judge },
+    })
+    // 自走拍（回合中间）：final:false
+    await runBeat({
+      ...base(store, []),
+      selfAdvance: true,
+      final: false,
+      deps: { ...base(store, []).deps, referee: judge },
+    })
+    // 回合末拍：final 缺省
+    const seen: NarrationInput[] = []
+    const last = base(store, [])
+    const r = await runBeat({
+      ...last,
+      selfAdvance: true,
+      deps: {
+        ...last.deps,
+        referee: judge,
+        narrator: {
+          narrate: async (req) => {
+            seen.push(req)
+            return { text: '他们把账本推来推去。', absoluteTime: [] }
+          },
+        },
+      },
+    })
+    const events = seen[0]?.events ?? []
+    // 三拍各有一条 claim（玩家那句 + 两位人物的 outward），都要进这一条正文的输入
+    expect(events.length).toBeGreaterThanOrEqual(3)
+    expect(events.some((e) => e.text.includes('账本'))).toBe(true)
+    // 时钟从回合开始前算起，不是只算最后一拍
+    expect(seen[0]?.clockBefore).toBe(0)
+    expect(r.passage).toBe('他们把账本推来推去。')
+    expect(store.readPassage()).toHaveLength(1)
+  })
+
+  it('旁白失败时兜底摘要覆盖整回合', async () => {
+    const store = tmpStore()
+    const judge = okJudge()
+    await runBeat({ ...base(store, []), playerClaim: '我把账本推过去', final: false, deps: { ...base(store, []).deps, referee: judge } })
+    const last = base(store, [])
+    const r = await runBeat({
+      ...last,
+      selfAdvance: true,
+      deps: { ...last.deps, referee: judge, narrator: { narrate: () => Promise.reject(new Error('ETIMEDOUT')) } },
+    })
+    expect(r.passage).toContain('叙述没有生成')
+    expect(r.passage).toContain('账本')
+  })
+})
+
 describe('runBeat：并发', () => {
   it('同一拍内多个 actor 的认知同时发起，不等前一个返回', async () => {
     const store = tmpStore()

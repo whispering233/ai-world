@@ -8,10 +8,10 @@ import { calledActors, selfAdvanceActors } from './clock.ts'
 import { applyDriveHit, canWriteSelf, remember, selfInWindow, type Character, type Experience } from './character.ts'
 import type { Cognition } from './cognition.ts'
 import { presentLine } from './content.ts'
-import { fallbackPassage, type Narrator } from './narrate.ts'
+import { fallbackPassage, type NarrationEvent, type NarrationInput, type Narrator } from './narrate.ts'
 import { commit, type Claim, type Referee, type RefereeOutput, type Verdict } from './referee.ts'
 import { appendBeat, contextOf, fold, foldReason, openScene, type FoldMaterial, type Scene } from './scene.ts'
-import type { BeatTelemetry, Store } from './store.ts'
+import type { BeatTelemetry, JournalEntry, Store } from './store.ts'
 import { autoStop, shouldStop, type StopDecision } from './stop.ts'
 import type { SuggestInput, Suggester } from './suggest.ts'
 import type { EntId, Fact, World } from './world.ts'
@@ -76,6 +76,11 @@ export interface BeatInput {
   playerTo?: EntId
   /** 世界事件来源（storylet 抽卡）：可选，缺省时一拍只有玩家与人物 */
   claimSource?: ClaimSource
+  /**
+   * 本拍是不是**回合最后一拍**（决策 #61）：缺省 `true`。
+   * `false` 时不调旁白、也不写 passage，留给本回合最后一拍或 `POST /api/finalize` 一次写完。
+   */
+  final?: boolean
   /**
    * 运行观测：调用方传入一个**会被持续填充的可变对象**。
    * runBeat 只在 appendBeat 时读它，不深拷贝；本拍没落 journal 就不会被写出去。
@@ -325,15 +330,24 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     characters.set(ent, remember(ch, { t: clock, kind: 'self', text, w: 3, ref: input.beatIndex }))
   }
 
-  // 旁白按裁判给的结算顺序写（决策 #44）：order 里没列出的 claim 保持原顺序排在后面。
-  // claims 本身不动：journal 记的是收集顺序，不是叙述顺序。
+  // 旁白按回合写（决策 #61）：先把本回合已经发生、还没写进正文的拍从 journal 补回来，
+  // 再拼上本拍。本拍自己带玩家 claim 时它就是回合开头，不需要回溯。
+  const isFinal = input.final ?? true
+  const prefix = isFinal ? roundPrefix(deps.store.readJournal(), input.player, input.playerClaim !== undefined) : { beats: [] }
   const rank = new Map(out.order.map((ent, i) => [ent, i]))
-  const narratorEvents = [...claims]
-    .sort((a, b) => (rank.get(a.actor) ?? out.order.length) - (rank.get(b.actor) ?? out.order.length))
-    .map((c) => {
-      const v = out.verdicts.find((x) => x.claimId === c.id)
-      return { actor: c.actor, name: input.names?.[c.actor] ?? c.actor, text: c.text, outcome: describe(v), committed: committedIds.has(c.id) }
-    })
+  const eventsOf = (beats: readonly Claim[], order: readonly EntId[], verdicts: readonly Verdict[], committed: ReadonlySet<string>): NarrationEvent[] =>
+    [...beats]
+      .sort((a, b) => (rank.get(a.actor) ?? out.order.length) - (rank.get(b.actor) ?? out.order.length))
+      .map((c) => {
+        const v = verdicts.find((x) => x.claimId === c.id)
+        return { actor: c.actor, name: input.names?.[c.actor] ?? c.actor, text: c.text, outcome: describe(v), committed: committed.has(c.id) }
+      })
+  const narratorEvents: NarrationEvent[] = [
+    ...prefix.beats.flatMap((b) => eventsOf(b.claims, b.order, b.verdicts, new Set(b.committed ?? []))),
+    ...eventsOf(claims, out.order, out.verdicts, committedIds),
+  ]
+  // 只在最后一拍写；整回合算一次 elapsed，免得把回合拆成几段各写一遍
+  const narrationClockBefore = prefix.clockBefore ?? clock
 
   // 每个参与者只拿到自己的那句 + 裁判给本人的感知摘要（决策 #42）。绝不把别人的原话广播出去：
   // 旁白看得到整拍，人物只看得到自己感知到的。
@@ -383,35 +397,18 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
       ? undefined
       : suggestHints(deps.suggester, suggestInput(input, world, out), leakIds(input, world))
 
-  let passage = ''
-  let narrationFailed = false
-  const narrationNotes: string[] = []
-  try {
-    const narration = await deps.narrator.narrate({
-      clockBefore: clock,
-      clockAfter,
-      sceneText: input.sceneText,
-      ...(input.premise ? { premise: input.premise } : {}),
-      events: narratorEvents,
-      sincePlayer: scene.sincePlayer,
-    })
-    passage = narration.text
-    // 空文本和抛错同样是“没有旁白”：不能把空 passage 当成正常结果落盘。
-    if (passage.trim() === '') throw new Error('旁白为空')
-    narrationNotes.push(...narration.absoluteTime.map((t) => `叙述里出现绝对时间：${t}`))
-    // 漏写只报告、不改写（决策 #44）：文本已经发出去了，已落账的动作不能从叙事里悄悄消失。
-    for (const e of narratorEvents) {
-      if (e.committed && !passage.includes(e.name)) narrationNotes.push(`旁白漏写：${e.name}`)
-    }
-    // 段落数一样只报告、不改写（20 §6）：给玩家的正文不能事后重排。
-    const paragraphs = passage.split(/\n{2,}/).filter((p) => p.trim() !== '').length
-    if (paragraphs > 3) narrationNotes.push(`旁白段落数 ${paragraphs} > 3`)
-  } catch (error) {
-    narrationFailed = true
-    passage = fallbackPassage(narratorEvents)
-    narrationNotes.push(`旁白失败（事实摘要兜底）：${(error as Error).message}`)
-  }
-
+  const narrated = isFinal
+    ? await narrateRound(deps.narrator, {
+        clockBefore: narrationClockBefore,
+        clockAfter,
+        sceneText: input.sceneText,
+        ...(input.premise ? { premise: input.premise } : {}),
+        events: narratorEvents,
+      })
+    : { passage: '', failed: false, notes: [] }
+  const { passage } = narrated
+  const narrationFailed = narrated.failed
+  const narrationNotes: string[] = [...narrated.notes]
   // 提示失败只是少一行可选内容：本拍的 passage、账本与 seq 都不受影响。
   const hintResult = suggested === undefined ? undefined : await suggested
   if (hintResult !== undefined) narrationNotes.push(...hintResult.notes)
@@ -439,17 +436,20 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     ...(Object.keys(newExperience).length > 0 ? { experience: newExperience } : {}),
     ...(input.telemetry && Object.keys(input.telemetry.usage).length > 0 ? { telemetry: input.telemetry } : {}),
   })
-  try {
-    deps.store.appendPassage({
-      clock: clockAfter,
-      text: passage,
-      source: narrationFailed ? 'fallback' : 'narrator',
-      beatSeq: entry.seq,
-      ...(hints === undefined ? {} : { hints }),
-    })
-  } catch (error) {
-    // passage 是派生文本；写失败不能反过来抹掉已经落盘的 journal。
-    narrationNotes.push(`passage 写入失败（journal 已落）：${(error as Error).message}`)
+  // 非回合尾拍没有正文：不写 passage，账本与 journal 照旧。
+  if (isFinal) {
+    try {
+      deps.store.appendPassage({
+        clock: clockAfter,
+        text: passage,
+        source: narrationFailed ? 'fallback' : 'narrator',
+        beatSeq: entry.seq,
+        ...(hints === undefined ? {} : { hints }),
+      })
+    } catch (error) {
+      // passage 是派生文本；写失败不能反过来抹掉已经落盘的 journal。
+      narrationNotes.push(`passage 写入失败（journal 已落）：${(error as Error).message}`)
+    }
   }
 
   const result: BeatResult = {
@@ -474,6 +474,64 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     result.scene = openScene({ id: `s${folded.seq}`, place, clock: clockAfter, participants: scene.participants })
   }
   return result
+}
+
+/**
+ * 旁白：一次调用写整回合（决策 #61）。失败不丢拍——用事实摘要兜底，只报告不改写。
+ * 成功后的两条确定性检查也都只记 notes（20 §6.3）。
+ */
+async function narrateRound(
+  narrator: Narrator,
+  input: NarrationInput,
+): Promise<{ passage: string; failed: boolean; notes: string[] }> {
+  const notes: string[] = []
+  try {
+    const narration = await narrator.narrate(input)
+    const passage = narration.text
+    // 空文本和抛错同样是“没有旁白”：不能把空 passage 当成正常结果落盘。
+    if (passage.trim() === '') throw new Error('旁白为空')
+    notes.push(...narration.absoluteTime.map((t) => `叙述里出现绝对时间：${t}`))
+    // 漏写只报告、不改写（决策 #44）：文本已经发出去了，已落账的动作不能从叙事里悄悄消失。
+    for (const e of input.events) {
+      const name = e.name ?? e.actor
+      if (e.committed && !passage.includes(name)) notes.push(`旁白漏写：${name}`)
+    }
+    // 段落数一样只报告、不改写（20 §6）：给玩家的正文不能事后重排。
+    const paragraphs = passage.split(/\n{2,}/).filter((p) => p.trim() !== '').length
+    if (paragraphs > 3) notes.push(`旁白段落数 ${paragraphs} > 3`)
+    return { passage, failed: false, notes }
+  } catch (error) {
+    return {
+      passage: fallbackPassage(input.events),
+      failed: true,
+      notes: [...notes, `旁白失败（事实摘要兜底）：${(error as Error).message}`],
+    }
+  }
+}
+
+/**
+ * 本回合已经发生、但还没写进正文的拍（决策 #61）：从 journal 末尾往回取，
+ * 遇到“有玩家 claim 的拍”就停（含它）——那一拍是本回合的开头。
+ * `startsRound` 为真时本拍自己就是开头，不需要回溯。
+ * `clockBefore` 取回合**开始前**那一刻，用来算整回合过去的时间。
+ */
+export function roundPrefix(
+  journal: readonly JournalEntry[],
+  player: EntId,
+  startsRound: boolean,
+): { beats: JournalEntry[]; clockBefore?: number } {
+  if (startsRound) return { beats: [] }
+  const beats: JournalEntry[] = []
+  for (let i = journal.length - 1; i >= 0; i -= 1) {
+    const entry = journal[i]
+    if (entry === undefined || entry.type !== 'beat') continue
+    beats.unshift(entry)
+    if (entry.claims.some((c) => c.actor === player)) {
+      const before = journal[i - 1]
+      return { beats, ...(before === undefined ? {} : { clockBefore: before.clock }) }
+    }
+  }
+  return { beats }
 }
 
 /**
