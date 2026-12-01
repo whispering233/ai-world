@@ -172,6 +172,8 @@ export interface PostBeatOptions {
   all?: boolean
   /** “对谁说”的在场者显示名；缺省 = 自动推断 */
   to?: string
+  /** 本拍是不是回合最后一拍（决策 #61）；缺省由服务端当作 `true` */
+  final?: boolean
 }
 
 export interface PostAdvanceOptions {
@@ -179,6 +181,8 @@ export interface PostAdvanceOptions {
   onFrame: (frame: BeatFrame) => void
   /** “继续”：忽略软停，跑到硬停或客户端数满 `maxBeats`（决策 #55） */
   ignoreSoftStop?: boolean
+  /** 本拍是不是回合最后一拍（决策 #61）；缺省由服务端当作 `true` */
+  final?: boolean
 }
 
 /**
@@ -212,6 +216,7 @@ export async function postBeat(text: string, options: PostBeatOptions): Promise<
       text,
       ...(options.to === undefined || options.to === '' ? {} : { to: options.to }),
       ...(options.all === true ? { all: true } : {}),
+      ...(options.final === undefined ? {} : { final: options.final }),
     },
     options,
   )
@@ -219,5 +224,17 @@ export async function postBeat(text: string, options: PostBeatOptions): Promise<
 
 /** 无玩家主张的一拍（自走）：请求体可空，`ignoreSoftStop` = “继续”。 */
 export async function postAdvance(options: PostAdvanceOptions): Promise<void> {
-  await postSse('/api/advance', options.ignoreSoftStop === true ? { ignoreSoftStop: true } : {}, options)
+  await postSse(
+    '/api/advance',
+    {
+      ...(options.ignoreSoftStop === true ? { ignoreSoftStop: true } : {}),
+      ...(options.final === undefined ? {} : { final: options.final }),
+    },
+    options,
+  )
+}
+
+/** 回合收尾（决策 #61）：不推进世界，只补写最后一个回合的正文；幂等。 */
+export async function postFinalize(options: { signal?: AbortSignal; onFrame: (frame: BeatFrame) => void }): Promise<void> {
+  await postSse('/api/finalize', {}, options)
 }

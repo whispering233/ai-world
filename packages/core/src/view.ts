@@ -104,11 +104,13 @@ export function beatViews(input: BeatJoinInput): BeatView[] {
   const { passages, player } = input
   const beats = input.journal.filter((e) => e.type === 'beat').sort((a, b) => a.seq - b.seq)
 
-  // 旧 passage 没有 beatSeq：指针只按 clock 前进，同 clock 的多拍按落盘顺序各取一条
+  // 旧 passage 没有 beatSeq：指针只按 clock 前进，同 clock 的多拍按落盘顺序各取一条。
+  // **带 beatSeq 的条目不能当回退源**：它已经属于某一拍；新拍 clock 可能停在同一分钟（duration 0），
+  // 回退会把上一拍的正文借给这一拍（尤其是旧档与新拍混在一起时）。
   let cursor = 0
   const byClock = (clock: number): PassageEntry | undefined => {
     let found = passages[cursor]
-    while (found !== undefined && found.clock < clock) {
+    while (found !== undefined && (beatSeq(found) !== undefined || found.clock < clock)) {
       cursor++
       found = passages[cursor]
     }

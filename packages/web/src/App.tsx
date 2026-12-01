@@ -1,7 +1,7 @@
 import { Alert, Modal, Select } from 'antd'
 import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react'
 import type { BeatView, SessionView, StopView } from '@ai-world/shared'
-import { fetchSession, postAdvance, postBeat, resetSession } from './api.ts'
+import { fetchSession, postAdvance, postBeat, postFinalize, resetSession } from './api.ts'
 import type { BeatFrame } from './api.ts'
 import { Composer, WAIT_TEXT } from './shell/Composer.tsx'
 import { ErrorNotice } from './shell/ErrorNotice.tsx'
@@ -233,7 +233,8 @@ export function App() {
   const [newWorld, setNewWorld] = useState<string | null>(null)
   const inFlightRequest = useRef<AbortController | null>(null)
   /** 本回合已自走几拍（不含玩家手打的那一拍）与“继续”状态（40 §3.2） */
-  const round = useRef<{ beats: number; ignoreSoftStop: boolean }>({ beats: 0, ignoreSoftStop: false })
+  /** 一个回合的客户端计数（决策 #54/#61）：`passage` 记这一回合有没有收到正文 */
+  const round = useRef<{ beats: number; ignoreSoftStop: boolean; passage: boolean }>({ beats: 0, ignoreSoftStop: false, passage: false })
   /** 打字即暂停：下一拍边界不再请求，当前这一拍照常跑完（决策 #55） */
   const paused = useRef(false)
 
@@ -286,6 +287,27 @@ export function App() {
   }
 
   /**
+   * 回合结束（决策 #61）：先把这一回合的正文补齐（没收到 passage 就调 `finalize`，它幂等），
+   * 再交还控制权。silent、软停/硬停、打字暂停都走这一条。
+   */
+  async function endRound(soft: boolean): Promise<void> {
+    if (!round.current.passage) {
+      dispatch({ type: 'advance-start' })
+      try {
+        await postFinalize({
+          onFrame: (frame) => {
+            if (frame.event === 'passage') round.current.passage = true
+            dispatch({ type: 'frame', frame })
+          },
+        })
+      } catch {
+        // 补写失败不把已经落账的回合变成错误：正文缺失交给 reload 兜底
+      }
+    }
+    dispatch({ type: 'round-end', soft })
+  }
+
+  /**
    * 自走：一拍一拍请求，直到硬停、软停或数满 `maxBeats`（40 §3.2）。
    * 循环在客户端，是为了“世界只在你看着时走”由结构保证——没有请求就没有拍。
    */
@@ -298,14 +320,17 @@ export function App() {
       inFlightRequest.current = controller
       let stop: StopView | undefined
       let failed = false
+      const last = round.current.beats + 1 >= max
       dispatch({ type: 'advance-start' })
       try {
         await postAdvance({
           signal: controller.signal,
           ignoreSoftStop: round.current.ignoreSoftStop,
+          final: last,
           onFrame: (frame) => {
             if (frame.event === 'done') stop = frame.data.stop
             if (frame.event === 'error') failed = true
+            if (frame.event === 'passage') round.current.passage = true
             dispatch({ type: 'frame', frame })
           },
         })
@@ -320,17 +345,17 @@ export function App() {
       round.current.beats += 1
       if (stop?.hard !== undefined) break
       if (stop?.soft !== undefined && !round.current.ignoreSoftStop) {
-        dispatch({ type: 'round-end', soft: true })
+        await endRound(true)
         return
       }
     }
-    dispatch({ type: 'round-end', soft: false })
+    await endRound(false)
   }
 
   /** 「继续」：关掉软停，重开一个回合（不产生 claim，也不进正文） */
   function continueRound(): void {
     if (state.inFlight) return
-    round.current = { beats: 0, ignoreSoftStop: true }
+    round.current = { beats: 0, ignoreSoftStop: true, passage: false }
     paused.current = false
     void autoAdvance()
   }
@@ -339,7 +364,7 @@ export function App() {
   async function send(text = state.draft.trim(), keepDraft = false, to: string | null = target, all = state.explicitAll) {
     if (text === '' || state.inFlight) return
     const broadcast = all && to === null
-    round.current = { beats: 0, ignoreSoftStop: false }
+    round.current = { beats: 0, ignoreSoftStop: false, passage: false }
     paused.current = false
     dispatch({ type: 'send', text, keepDraft, to, all: broadcast })
     const controller = new AbortController()
@@ -348,8 +373,11 @@ export function App() {
     try {
       await postBeat(text, {
         signal: controller.signal,
+        // 回合的第一拍不写正文（决策 #61）：正文在本回合最后一拍或 `finalize` 里一次写完
+        final: false,
         onFrame: (frame) => {
           if (frame.event === 'done') stop = frame.data.stop
+          if (frame.event === 'passage') round.current.passage = true
           dispatch({ type: 'frame', frame })
         },
         ...(to === null ? {} : { to }),
@@ -367,11 +395,11 @@ export function App() {
     }
     // 有人对你说话 = 软停，交还控制权；折场/沉默是硬停；其余继续自走（决策 #55）
     if (stop?.hard !== undefined) {
-      dispatch({ type: 'round-end', soft: false })
+      await endRound(false)
       return
     }
     if (stop?.soft !== undefined) {
-      dispatch({ type: 'round-end', soft: true })
+      await endRound(true)
       return
     }
     await autoAdvance()

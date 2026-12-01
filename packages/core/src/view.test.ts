@@ -214,6 +214,19 @@ describe('playerView', () => {
     expect(beats[1]).not.toHaveProperty('passage')
   })
 
+  it('带 beatSeq 的 passage 不会被时钟回退借给同 clock 的新回合', () => {
+    // 第 3 拍自己开新回合，clock 与第 2 拍相同（duration 0）：第 2 拍的正文不能借过来
+    const journal = JOURNAL.filter((e) => e.seq <= 2).concat({
+      ...(JOURNAL[1] as JournalEntry),
+      seq: 3,
+      claims: [{ id: 'c9', actor: 'guest', text: '我又问了一句。', kind: 'say' }],
+    })
+    const passages: PassageEntry[] = [{ seq: 1, clock: 660, text: '这是第 2 拍的正文。', source: 'narrator', beatSeq: 2 }]
+    const beats = beatViews({ journal, passages, player: 'guest' })
+    expect(beats.map((b) => b.seq)).toEqual([2, 3])
+    expect(beats[0]?.passage).toBe('这是第 2 拍的正文。')
+    expect(beats[1]).not.toHaveProperty('passage')
+  })
   it('回合内没有玩家开口的拍，player 仍取回合首拍；开场拍自成一段', () => {
     const solo = JOURNAL.filter((e) => e.seq === 2)
     const beats = beatViews({ journal: solo, passages: PASSAGES, player: 'guest' })
