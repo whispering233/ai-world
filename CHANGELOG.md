@@ -31,6 +31,7 @@
 - 内容格式：`background` 取代 `scene` 与 `world.ambient`；`canon` 收窄为静态判定规则（单条 ≤60 字、总长 ≤600 字），可被账本推翻的状态交回账本。
 - 裁判的现场只剩地点行 + 账本切片；地点描述与世界基底只进“说话的角色”的 prompt。
 - 模型配置收紧：四个角色只从 `config/models.json` 读，缺失或写坏就启动报错；不再跟随 pi 的 `settings.json`、`PI_MODEL`、`PI_PROVIDER`。
+- 玩家投影改成**回合级**：`GET /api/session` 的 `beats` 一个回合一条（`seq` 取末拍、`player` 取首拍、同一回合的多条 passage 按序拼接），旧存档因此仍能原样读。
 
 ### Fixed
 - `split()` 把空 outward 当成解析失败，导致 `silent` 永不成立。
@@ -42,7 +43,8 @@
 - `content/starter-town.json` 与它在本机的存档：世界只剩「甜水镇」一个包，进程默认世界随之改成 `westworld`。
 - `scene` 与 `world.ambient` 字段：类型、作者壳与两份内容包同步移除；现场描述改由地点卡承担，天气写进世界基底。
 - 同拍多轮（`crossTalk`）：认知字段、提示分支与脚本三臂一并删除，实验脚本收敛成单臂基线。
-- `docs/research/` 全部文档：基线数字并入 `docs/design/backlog.md` 的指标表，产物只留 `data/experiment/`（不入库）。
+- `docs/research/` 全部文档：调研结论并入 `docs/design/backlog.md`，产物只留 `data/experiment/`（不入库）。
+- 监控指标与阈值的文档，以及按旧指标口径实现的散文度量工具（`prose-metrics` 与 `pnpm metrics:prose`）：指标口径将重新设计，旧产物一并删除。
 
 ## [v0.0.3] - 2026-11-28
 ### Note

@@ -21,6 +21,7 @@
 - 四个注入点按**接口**寻址（`referee` / `cognition` / `narrator` / `suggester`）加一个 `store`；`runBeat` 只拿接口，不直接 import 具体实现。`suggester` 可选：不传就跳过提示，也不算降级。
 - `BeatInput.claimSource` 是唯一的世界事件注入点（只读账本、产出仍是 claim）；storylet 冻结中，当前**没有生产实现**，只有测试里的内联桩。
 - **自走拍用显式开关**：`BeatInput.selfAdvance: true` + `previousClaims`；不从 `playerClaim` 缺失去猜（`null` 是“这次没人说话”，不是“自走”）。k=2 = 被指向者 + 最热的一人，玩家不占名额；没有人名可指时只醒最热者。
+- **旁白按回合，不按拍**（决策 #61）：一个回合只在最后一拍调用一次旁白，一条 passage 覆盖整回合；回合边界由**客户端**给（`final`，缺省 `true`），任何原因停下都要调一次幂等的 `POST /api/finalize` 补齐正文；玩家投影也是**一个回合一条**。
 - **一拍的结果有三态**：`settled` / `silent`（全成功但没人开口）/ `failed`（有人调用失败）。`silent` 是世界的正常状态，不得并进 `failed`，也不得因此丢掉整拍。`BeatResult.called` 是“谁被叫到”，不是“谁开了口”。
 - `packages/content/` 只做内容加载与校验；世界内容本体是根 `content/<world>.json`（git 跟踪），不放规则。
 - **世界是一局**：`content/<world>.json` 的文件名就是世界 id（`^[a-z0-9-]+$`）；换包只能通过开新局（`POST /api/reset {world}`），每个世界独立 `data/<world>/`。同一时刻内存里只有一个世界，不存在“切了包但保留旧账本”。
@@ -83,7 +84,7 @@
 `docs/design/tasks.md` 只保留未完成卡片：完成后删除卡片，历史在 git/CHANGELOG，不把完成清单堆回临时文件。
 测试文件名只用 `.test.ts`：`vitest.config.ts` 的 `include` 不认 `.tsx`，组件测试用 `createElement` 写（`.tsx` 会被静默跳过，看着“全绿”其实一条没跑）。
 `scripts/play.ts` 与服务端共用 `data/<world>`，**没有锁**：跑试玩器、实验基线前先确认服务没在跑，否则两边各自算 seq。
-自走基线：`pnpm experiment:multi-round -- --beats 8 --tag <tag> --force`；数字写进 `docs/design/backlog.md` 的指标表，产物留 `data/experiment/<tag>/`（不入库）。
+自走基线：`pnpm experiment:multi-round -- --beats 8 --tag <tag> --force`；数字写进 `docs/design/backlog.md`（或新指标文档），产物留 `data/experiment/<tag>/`（不入库）。
 `docs/research/` 不再保留：调研结论进 `backlog.md` 或设计文档，不新建“证据留档”文件。
 
 - UI 卡改完必须跑一次**浏览器实测**：类型检查与单测全绿也会漏掉抽屉常开、`/` 返回 octet-stream、按钮被遮这类缺陷。测之前先 `pnpm build`：8787 服务读的是 `packages/web/dist`，改了源码不构建，实测跑的是旧页面。

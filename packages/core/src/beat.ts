@@ -371,7 +371,6 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
     tokens: Math.max(0, ...input.scene.participants.map(contextTokens)),
     texts,
     signed,
-    playerSpoke: input.playerClaim !== undefined,
   })
   // 停止判据必须在旁白之前算出（40 §3.1）：提示只在交还控制权的那一拍跑，
   // 而它的输入只有 claims 与本拍已落定的 clock/place，不靠旁白文本。

@@ -83,6 +83,8 @@ progress*  →  (passage → state)?  →  done  |  error
 
 ## 7. 示例帧
 
+一个回合的最后一拍（`final:true`）：只有这一帧带 `passage`，而且是整回合的正文。
+
 ```text
 event: progress
 data: {"elapsedMs":1000,"clockText":"第 2 天 · 夜"}
@@ -94,10 +96,10 @@ event: progress
 data: {"elapsedMs":42000,"clockText":"第 2 天 · 夜","phase":"settled"}
 
 event: passage
-data: {"seq":7,"clock":1452,"clockText":"第 2 天 · 夜","player":"我把两枚银元塞进安手里，要一杯威士忌。","passage":"安把银元按在掌心里，拇指搓了两下才收进围裙。","fallback":false}
+data: {"seq":7,"clock":1452,"clockText":"第 2 天 · 夜","player":"我把左轮手枪放在吧台上。","passage":"德洛丽丝把杯子往你手边推了推，没去碰那把枪。","fallback":false}
 
 event: state
-data: {"clock":1452,"clockText":"第 2 天 · 夜","state":{"place":"酒馆","here":["安"],"holds":[],"knows":[]}}
+data: {"clock":1452,"clockText":"第 2 天 · 夜","state":{"place":"Mariposa 酒馆","here":["德洛丽丝"],"holds":[],"knows":[]}}
 
 event: done
 data: {"seq":7,"outcome":"settled","stop":"addressed"}

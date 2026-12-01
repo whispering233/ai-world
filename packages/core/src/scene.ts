@@ -25,8 +25,6 @@ export interface Scene {
   context: Record<EntId, string[]>
   /** 本场景内是否发生过世界签名（决定折场时能否写 self 条目） */
   signed: boolean
-  /** 距玩家上一次开口已经过了几拍（玩家那一拍记 0）；旁白用它写“连续段落”（决策 #57） */
-  sincePlayer: number
 }
 
 export interface OpenSceneInput {
@@ -50,7 +48,6 @@ export function openScene(input: OpenSceneInput): Scene {
     participants,
     context,
     signed: false,
-    sincePlayer: 0,
   }
 }
 
@@ -62,8 +59,6 @@ export interface BeatAdd {
   texts: Record<EntId, string>
   /** 本拍是否构成世界签名 */
   signed: boolean
-  /** 本拍有没有玩家主张：有就重置“距玩家开口”的计数 */
-  playerSpoke?: boolean
 }
 
 /** 只追加：已有条目一个字都不改，否则缓存前缀失效，16k 预算下代价很高。 */
@@ -80,7 +75,6 @@ export function appendBeat(scene: Scene, beat: BeatAdd): Scene {
     tokens: beat.tokens,
     context,
     signed: scene.signed || beat.signed,
-    sincePlayer: beat.playerSpoke === true ? 0 : scene.sincePlayer + 1,
   }
 }
 
