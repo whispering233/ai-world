@@ -33,6 +33,8 @@ export interface ProseJournalBeat {
   claims: readonly { id: string; actor: EntId }[]
   /** 本拍真正落账的 claim id；缺省表示旧日志 */
   committed?: readonly string[]
+  /** 本拍是不是回合的第一拍（有玩家 claim）；缺省按“不是”处理 */
+  startsRound?: boolean
 }
 
 export interface ProseNames {
@@ -47,6 +49,8 @@ export interface ProseNames {
 export interface ProseMetricsInput extends ProseNames {
   passages: readonly ProsePassage[]
   journal: readonly ProseJournalBeat[]
+  /** 玩家 id：用来从 journal 推出回合边界（有玩家 claim 的拍开新回合） */
+  player?: EntId
 }
 
 /**
@@ -148,6 +152,37 @@ function committedPeople(entry: ProseJournalBeat): Set<EntId> {
   return actors
 }
 
+/**
+ * 回合切分（决策 #61，与 `view.ts` 同口径）：玩家开口的那一拍开新回合；
+ * 它之前没有玩家的拍自成一段。
+ */
+function roundsOf(
+  journal: readonly ProseJournalBeat[],
+  player: EntId | undefined,
+): {
+  roundOfBeat: Map<number, number>
+  beatsOfRound: Map<number, number[]>
+} {
+  const beats = [...journal].filter((entry) => entry.type === 'beat').sort((a, b) => a.seq - b.seq)
+  const roundOfBeat = new Map<number, number>()
+  const beatsOfRound = new Map<number, number[]>()
+  let current: number[] = []
+  const flush = (): void => {
+    if (current.length === 0) return
+    const key = current.at(-1) as number
+    beatsOfRound.set(key, current)
+    for (const seq of current) roundOfBeat.set(seq, key)
+    current = []
+  }
+  for (const entry of beats) {
+    const starts = entry.startsRound ?? (player !== undefined && entry.claims.some((c) => c.actor === player))
+    if (starts && current.length > 0) flush()
+    current.push(entry.seq)
+  }
+  flush()
+  return { roundOfBeat, beatsOfRound }
+}
+
 /** 一条正文在四指标里能被算出来的部分；`prevGrams` 是前 3 段 4-gram 的并集。 */
 function emptyMetrics(): ProseMetrics {
   return {
@@ -169,6 +204,35 @@ export function proseMetrics(input: ProseMetricsInput): ProseMetrics {
   const beats = new Map<number, ProseJournalBeat>()
   for (const entry of input.journal) if (entry.type === 'beat') beats.set(entry.seq, entry)
 
+  // 回合口径（决策 #61）：新档一条 passage 覆盖整个回合，分母用回合内全部已落账的人；
+  // 旧档是拍级（一个回合里每一拍各有一条 passage），分母退回单拍——旧数字因此不变。
+  const rounds = roundsOf(input.journal, input.player)
+  const passagesPerRound = new Map<number, number>()
+  for (const passage of input.passages) {
+    if (passage.source !== 'narrator' || passage.beatSeq === undefined) continue
+    const round = rounds.roundOfBeat.get(passage.beatSeq)
+    if (round === undefined) continue
+    passagesPerRound.set(round, (passagesPerRound.get(round) ?? 0) + 1)
+  }
+  /** 这条正文的分母：覆盖整回合的正文用整回合，拍级正文只用本拍。 */
+  const committedCountOf = (passage: ProsePassage): number => {
+    if (passage.beatSeq === undefined) return 0
+    const round = rounds.roundOfBeat.get(passage.beatSeq)
+    if (round === undefined) return 0
+    const seqs = rounds.beatsOfRound.get(round) ?? []
+    // 拍级旧档：一个回合里有多条正文，且这条就是其中一条（不是全回合正文）
+    const perBeat = seqs.length > 1 && (passagesPerRound.get(round) ?? 0) > 1
+    const isRoundEnd = seqs.at(-1) === passage.beatSeq
+    const targets = isRoundEnd && !perBeat ? seqs : [passage.beatSeq]
+    const actors = new Set<EntId>()
+    for (const seq of targets) {
+      const beat = beats.get(seq)
+      if (beat === undefined) continue
+      for (const actor of committedPeople(beat)) actors.add(actor)
+    }
+    return actors.size
+  }
+
   /** 前 3 段的 4-gram 并集：回声只看同一次运行内的相邻段落，不跨目录 */
   const recent: Set<string>[] = []
   for (const passage of input.passages) {
@@ -181,8 +245,7 @@ export function proseMetrics(input: ProseMetricsInput): ProseMetrics {
     if (peopleIn(last, input).length >= 2) out.lastTwoNames += 1
 
     const names = peopleIn(passage.text, input).length
-    const beat = passage.beatSeq === undefined ? undefined : beats.get(passage.beatSeq)
-    const committed = beat === undefined ? 0 : committedPeople(beat).size
+    const committed = committedCountOf(passage)
     if (committed === 0) out.coverageSkipped += 1
     else {
       out.coverageSum += names / committed

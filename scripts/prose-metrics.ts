@@ -12,11 +12,13 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { mergeProseMetrics, proseMetrics, proseRates, type ProseMetrics, type ProseNames } from '@ai-world/core'
+import { mergeProseMetrics, proseMetrics, proseRates, type EntId, type ProseMetrics, type ProseNames } from '@ai-world/core'
 import { CONTENT_DIR, isWorldId, loadContentPack } from '@ai-world/content'
 
 interface WorldNames extends ProseNames {
   world: string
+  /** 玩家 id：用来从 journal 推出回合边界 */
+  player: EntId
 }
 
 function readJsonl(path: string): unknown[] {
@@ -40,6 +42,7 @@ function worlds(): WorldNames[] {
       names: pack.names,
       aliases: pack.aliases,
       people: [...pack.characters.map((c) => c.id), pack.player],
+      player: pack.player,
     })
   }
   return out
@@ -87,7 +90,14 @@ function metricsOf(dir: string, candidates: readonly WorldNames[]): ProseMetrics
   const journal = readJsonl(join(dir, 'journal.jsonl')) as Parameters<typeof proseMetrics>[0]['journal']
   const texts = passages.filter((p) => p.source === 'narrator' && p.text.trim() !== '').map((p) => p.text)
   const world = worldOf(texts, candidates)
-  const metrics = proseMetrics({ passages, journal, names: world.names, aliases: world.aliases, people: world.people })
+  const metrics = proseMetrics({
+    passages,
+    journal,
+    names: world.names,
+    aliases: world.aliases,
+    people: world.people,
+    player: world.player,
+  })
   print(`${dir}（世界 ${world.world}）`, metrics)
   return metrics
 }

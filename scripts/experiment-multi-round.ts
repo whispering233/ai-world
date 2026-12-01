@@ -28,6 +28,7 @@ import { readonlyPiCredentials } from '@ai-world/core'
 import { commit, createLlmReferee, type Claim, type Verdict } from '@ai-world/core'
 import { openScene, type FoldMaterial, type Scene } from '@ai-world/core'
 import { openStore } from '@ai-world/core'
+import { narrationEvents, narrateRound, roundPrefix } from '@ai-world/core'
 import type { StopDecision } from '@ai-world/core'
 import { seedCharacters } from '@ai-world/core'
 import { loadContentPack, STARTER_TOWN_PATH } from '@ai-world/content'
@@ -409,8 +410,39 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
   /** 上一拍的停止信号：软停/硬停都不再往下请求（40 §8） */
   let lastStop: StopDecision | undefined
 
+  /**
+   * 回合收尾（决策 #61）：与服务端  同口径——不推进世界，只补最后一个回合的正文。
+   * 幂等：已有 passage 就什么都不做。
+   */
+  async function finalizeRound(): Promise<void> {
+    const round = roundPrefix(store.readJournal(), player, false)
+    const last = round.beats.at(-1)
+    if (last === undefined) return
+    if (store.readPassage().some((p) => (p as { beatSeq?: number }).beatSeq === last.seq)) return
+    const events = narrationEvents(
+      round.beats.map((b) => ({
+        claims: b.claims,
+        order: b.order,
+        verdicts: b.verdicts,
+        ...(b.committed === undefined ? {} : { committed: b.committed }),
+      })),
+      pack.names,
+    )
+    const narrated = await narrateRound(deps.narrator, {
+      clockBefore: round.clockBefore ?? last.clock,
+      clockAfter: last.clock,
+      sceneText: describeScene(world),
+      events,
+    })
+    store.appendPassage({
+      clock: last.clock,
+      text: narrated.passage,
+      source: narrated.failed ? 'fallback' : 'narrator',
+      beatSeq: last.seq,
+    })
+  }
   /** 自走拍：与玩家拍同一条 `runBeat`，只是没有玩家主张（40 §3.2）。 */
-  async function runAutoBeat(): Promise<void> {
+  async function runAutoBeat(last: boolean): Promise<void> {
     beatIndex += 1
     const clockBefore = world.ledger.clock
     const usageStart = samples.length
@@ -428,6 +460,8 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
       aliases: pack.aliases,
       // 自走拍：被叫到的人收窄到 k=2（决策 #54）
       selfAdvance: true,
+      // 回合最后一拍才写正文（决策 #61）
+      final: last,
       // 自走拍的“被指向者”读上一拍已提交的 claim（决策 #54）
       ...(() => {
         const prev = [...store.readJournal()].reverse().find((e) => e.type === 'beat')?.claims ?? []
@@ -511,6 +545,8 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
       items: pack.items,
       aliases: pack.aliases,
       playerClaim,
+      // 回合第一拍不写正文（决策 #61）：整回合的正文在末拍或 finalize 里一次写完
+      final: false,
       ...(focusTarget === undefined ? {} : { playerTo: focusTarget }),
       deps,
     })
@@ -593,9 +629,11 @@ async function runArm(arm: Arm): Promise<{ arm: Arm; summary: ReturnType<typeof 
     lastStop = r.stop
     let autoBeats = 0
     while (autoBeats < MAX_ADVANCE && lastStop?.hard === undefined && lastStop?.soft === undefined) {
-      await runAutoBeat()
+      await runAutoBeat(autoBeats + 1 >= MAX_ADVANCE)
       autoBeats += 1
     }
+    // 与服务端同一条规则：回合结束没写正文就补一次（幂等）
+    await finalizeRound()
   }
 
   store.close()
