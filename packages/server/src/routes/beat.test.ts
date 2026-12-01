@@ -99,7 +99,7 @@ describe('POST /beat：开流之前的 HTTP 语义', () => {
       open = resolve
     })
     const target = session(stubLlm({ hang }))
-    const pending = target.beat('我推门进去。', new AbortController().signal, () => {})
+    const pending = target.beat({ text: '我推门进去。' }, new AbortController().signal, () => {})
 
     const res = await post(target, '{"text":"我又说了一句。"}')
     expect(res.status).toBe(409)

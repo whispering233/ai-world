@@ -19,6 +19,7 @@ import type {
 } from '@ai-world/shared'
 import type { Character } from './character.ts'
 import { fmt } from './clock.ts'
+import type { Claim } from './referee.ts'
 import type { JournalEntry, PassageEntry } from './store.ts'
 import type { EntId, Fact, World } from './world.ts'
 
@@ -116,26 +117,61 @@ export function beatViews(input: BeatJoinInput): BeatView[] {
     return found
   }
 
-  const views: BeatView[] = []
-  for (const entry of beats) {
-    const passage = passages.find((p) => beatSeq(p) === entry.seq) ?? byClock(entry.clock)
-    const line = entry.claims.find((c) => c.actor === player)
-    const view: BeatView = {
-      seq: entry.seq,
-      clock: entry.clock,
-      clockText: fmt(entry.clock),
-      fallback: passage?.source === 'fallback',
+  type Row = { entry: JournalEntry; passage: PassageEntry | undefined; line: Claim | undefined }
+  const rows: Row[] = beats.map((entry) => ({
+    entry,
+    passage: passages.find((p) => beatSeq(p) === entry.seq) ?? byClock(entry.clock),
+    line: entry.claims.find((c) => c.actor === player),
+  }))
+
+  // 一个回合一条 view（决策 #61）：玩家开口的那一拍开新回合；
+  // 它之前没有人开口的拍（世界开场）自成一段。边界只看 journal，不引入新字段。
+  const rounds: Row[][] = []
+  let current: Row[] = []
+  for (const row of rows) {
+    if (row.line !== undefined && current.length > 0) {
+      rounds.push(current)
+      current = []
     }
-    if (line !== undefined) {
-      view.player = line.text
-      const to = line.to === undefined ? undefined : input.names?.[line.to]
-      if (to !== undefined) view.playerTo = to
-    }
-    if (passage !== undefined) view.passage = passage.text
-    if (passage?.hints !== undefined) view.hints = passage.hints
-    views.push(view)
+    current.push(row)
   }
-  return views
+  if (current.length > 0) rounds.push(current)
+
+  return rounds.map((group) => roundView(group, input.names))
+}
+
+/**
+ * `seq` = 回合最后一拍（稳定列表键），`player` = 回合首拍，
+ * `passage` = 该回合内全部 passage 按序拼接；旧档是拍级 passage，拼接后与逐拍一致。
+ */
+function roundView(group: readonly { entry: JournalEntry; passage: PassageEntry | undefined; line: Claim | undefined }[], names?: Record<EntId, string>): BeatView {
+  const last = group.at(-1)
+  if (last === undefined) throw new Error('roundView：空回合')
+  const texts = group.map((row) => row.passage?.text).filter((text): text is string => text !== undefined && text !== '')
+  // hints 只属于交还控制权的那一拍；取回合内最后一条有 hints 的
+  let hints: string[] | undefined
+  for (let i = group.length - 1; i >= 0; i -= 1) {
+    const found = group[i]?.passage?.hints
+    if (found !== undefined) {
+      hints = found
+      break
+    }
+  }
+  const view: BeatView = {
+    seq: last.entry.seq,
+    clock: last.entry.clock,
+    clockText: fmt(last.entry.clock),
+    fallback: group.some((row) => row.passage?.source === 'fallback'),
+  }
+  const line = group.find((row) => row.line !== undefined)?.line
+  if (line !== undefined) {
+    view.player = line.text
+    const to = line.to === undefined ? undefined : names?.[line.to]
+    if (to !== undefined) view.playerTo = to
+  }
+  if (texts.length > 0) view.passage = texts.join('\n\n')
+  if (hints !== undefined) view.hints = hints
+  return view
 }
 
 /** `PassageEntry.beatSeq` 是稳定连接键；旧日志没有这个字段，只能按 clock 回退。 */

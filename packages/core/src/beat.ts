@@ -334,18 +334,13 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
   // 再拼上本拍。本拍自己带玩家 claim 时它就是回合开头，不需要回溯。
   const isFinal = input.final ?? true
   const prefix = isFinal ? roundPrefix(deps.store.readJournal(), input.player, input.playerClaim !== undefined) : { beats: [] }
-  const rank = new Map(out.order.map((ent, i) => [ent, i]))
-  const eventsOf = (beats: readonly Claim[], order: readonly EntId[], verdicts: readonly Verdict[], committed: ReadonlySet<string>): NarrationEvent[] =>
-    [...beats]
-      .sort((a, b) => (rank.get(a.actor) ?? out.order.length) - (rank.get(b.actor) ?? out.order.length))
-      .map((c) => {
-        const v = verdicts.find((x) => x.claimId === c.id)
-        return { actor: c.actor, name: input.names?.[c.actor] ?? c.actor, text: c.text, outcome: describe(v), committed: committed.has(c.id) }
-      })
-  const narratorEvents: NarrationEvent[] = [
-    ...prefix.beats.flatMap((b) => eventsOf(b.claims, b.order, b.verdicts, new Set(b.committed ?? []))),
-    ...eventsOf(claims, out.order, out.verdicts, committedIds),
-  ]
+  const narratorEvents: NarrationEvent[] = narrationEvents(
+    [
+      ...prefix.beats.map((b) => ({ claims: b.claims, order: b.order, verdicts: b.verdicts, ...(b.committed === undefined ? {} : { committed: b.committed }) })),
+      { claims, order: out.order, verdicts: out.verdicts, committed: [...committedIds] },
+    ],
+    input.names,
+  )
   // 只在最后一拍写；整回合算一次 elapsed，免得把回合拆成几段各写一遍
   const narrationClockBefore = prefix.clockBefore ?? clock
 
@@ -480,7 +475,36 @@ export async function runBeat(input: BeatInput): Promise<BeatResult> {
  * 旁白：一次调用写整回合（决策 #61）。失败不丢拍——用事实摘要兜底，只报告不改写。
  * 成功后的两条确定性检查也都只记 notes（20 §6.3）。
  */
-async function narrateRound(
+/** 一段 journal 记录 → 旁白的输入事件（决策 #61）。每拍按**它自己**的 order 排，没列出的保持原序。 */
+export interface NarrationBeat {
+  claims: readonly Claim[]
+  order: readonly EntId[]
+  verdicts: readonly Verdict[]
+  committed?: readonly string[]
+}
+
+export function narrationEvents(beats: readonly NarrationBeat[], names?: Record<EntId, string>): NarrationEvent[] {
+  const out: NarrationEvent[] = []
+  for (const beat of beats) {
+    const committed = new Set(beat.committed ?? [])
+    const rank = new Map(beat.order.map((ent, i) => [ent, i]))
+    const sorted = beat.claims
+      .map((claim, index) => ({ claim, index }))
+      .sort((a, b) => (rank.get(a.claim.actor) ?? beat.order.length) - (rank.get(b.claim.actor) ?? beat.order.length) || a.index - b.index)
+    for (const { claim } of sorted) {
+      const verdict = beat.verdicts.find((v) => v.claimId === claim.id)
+      out.push({
+        actor: claim.actor,
+        name: names?.[claim.actor] ?? claim.actor,
+        text: claim.text,
+        outcome: describe(verdict),
+        committed: committed.has(claim.id),
+      })
+    }
+  }
+  return out
+}
+export async function narrateRound(
   narrator: Narrator,
   input: NarrationInput,
 ): Promise<{ passage: string; failed: boolean; notes: string[] }> {

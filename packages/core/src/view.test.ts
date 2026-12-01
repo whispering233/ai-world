@@ -196,31 +196,30 @@ describe('playerView', () => {
     expect(playerView({ ...PLAYER_INPUT, world }).state).toMatchObject({ place: '', here: [] })
   })
 
-  it('beat 与 passage 按 beatSeq 连接，缺 beatSeq 时按 clock 回退，缺 passage 时字段缺省', () => {
+  it('一个回合一条 view：player 取回合首拍，passage 按序拼接', () => {
     const beats = playerView(PLAYER_INPUT).beats
-    expect(beats.map((b) => b.seq)).toEqual([1, 2, 3])
+    // seq1（玩家）+ seq2（无玩家）是同一个回合；seq3 另起一个回合
+    expect(beats.map((b) => b.seq)).toEqual([2, 3])
     expect(beats[0]).toEqual({
-      seq: 1,
-      clock: 600,
-      clockText: fmt(600),
-      player: '我推门进去。',
-      passage: '雨顺着门缝往里渗。',
-      fallback: false,
-    })
-    // 无 beatSeq → 按 clock 命中，且 source 为 fallback
-    expect(beats[1]).toEqual({
       seq: 2,
       clock: 660,
       clockText: fmt(660),
-      passage: '（旁白没写出来，这是事实摘要。）',
+      player: '我推门进去。',
+      // 第 1 条有 beatSeq；第 2 条没有，按 clock 回退命中，source 为 fallback
+      passage: '雨顺着门缝往里渗。' + String.fromCharCode(10, 10) + '（旁白没写出来，这是事实摘要。）',
       fallback: true,
     })
-    expect(beats[1]).not.toHaveProperty('player')
-    // 第 3 条 passage 属于更晚的拍，不借给本拍
-    expect(beats[2]).toEqual({ seq: 3, clock: 700, clockText: fmt(700), player: '我坐下。', fallback: false })
-    expect(beats[2]).not.toHaveProperty('passage')
+    // 第 3 条 passage 属于更晚的回合，不借给本回合
+    expect(beats[1]).toEqual({ seq: 3, clock: 700, clockText: fmt(700), player: '我坐下。', fallback: false })
+    expect(beats[1]).not.toHaveProperty('passage')
   })
 
+  it('回合内没有玩家开口的拍，player 仍取回合首拍；开场拍自成一段', () => {
+    const solo = JOURNAL.filter((e) => e.seq === 2)
+    const beats = beatViews({ journal: solo, passages: PASSAGES, player: 'guest' })
+    expect(beats.map((b) => b.seq)).toEqual([2])
+    expect(beats[0]).not.toHaveProperty('player')
+  })
   it('opening 原样透出；空串与缺失都不透出', () => {
     expect(playerView({ ...PLAYER_INPUT, opening: '雨把街灯打得只剩一团黄。' }).opening).toBe('雨把街灯打得只剩一团黄。')
     expect(playerView(PLAYER_INPUT)).not.toHaveProperty('opening')
@@ -266,7 +265,7 @@ describe('playerView', () => {
 
   it('journal 乱序时 beat 仍按 seq 升序', () => {
     const beats = beatViews({ journal: [...JOURNAL].reverse(), passages: PASSAGES, player: 'guest' })
-    expect(beats.map((b) => b.seq)).toEqual([1, 2, 3])
+    expect(beats.map((b) => b.seq)).toEqual([2, 3])
   })
 })
 

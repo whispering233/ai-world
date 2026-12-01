@@ -164,7 +164,7 @@ describe('createSession', () => {
     const dir = tmpDir()
     const session = makeSession(dir, stubLlm())
     const before = session.view()
-    const res = await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    const res = await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
 
     expect(res.seq).toBe(1)
     expect(session.view().beats).toHaveLength(before.beats.length + 1)
@@ -192,9 +192,9 @@ describe('createSession', () => {
         return { text: verdictFor('p0'), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/referee' }
       } }),
     )
-    const first = session.beat('我推门进去。', new AbortController().signal, noProgress)
+    const first = session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     expect(session.inFlight()).toBe(true)
-    await expect(session.beat('我又说了一句。', new AbortController().signal, noProgress)).rejects.toMatchObject({
+    await expect(session.beat({ text: '我又说了一句。' }, new AbortController().signal, noProgress)).rejects.toMatchObject({
       code: 'E_BEAT_IN_FLIGHT',
     })
     held.open()
@@ -213,7 +213,7 @@ describe('createSession', () => {
       } }),
     )
     const controller = new AbortController()
-    const pending = session.beat('我推门进去。', controller.signal, noProgress)
+    const pending = session.beat({ text: '我推门进去。' }, controller.signal, noProgress)
     controller.abort()
 
     await expect(pending).rejects.toMatchObject({ code: 'E_MODEL_CALL' })
@@ -239,13 +239,13 @@ describe('createSession', () => {
     })
     const session = singleWorld(dir, writePack(dir), pack(), llm, 20)
 
-    const failure = await session.beat('我推门进去。', new AbortController().signal, noProgress).catch((error: Error) => error)
+    const failure = await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress).catch((error: Error) => error)
     expect(failure).toMatchObject({ code: 'E_MODEL_CALL' })
     expect((failure as Error).message).toContain('未结算')
     expect(session.inFlight()).toBe(false)
     expect(openStore(dir).readJournal()).toHaveLength(0)
     // 超时不得把世界锁死
-    await expect(session.beat('我推门进去。', new AbortController().signal, noProgress)).resolves.toMatchObject({ seq: 1 })
+    await expect(session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)).resolves.toMatchObject({ seq: 1 })
   })
 
   /** 每拍都提一条自我修订：用来撞稀缺闸。 */
@@ -275,7 +275,7 @@ describe('createSession', () => {
       // 人物侧每拍都给一条自我修订，才会真的去撞稀缺闸
       stubLlm({ referee: async (req) => echoSigned(req), cognition: async () => echoSelf() }),
     )
-    for (let i = 1; i <= 13; i += 1) await session.beat(`第 ${i} 句`, new AbortController().signal, noProgress)
+    for (let i = 1; i <= 13; i += 1) await session.beat({ text: `第 ${i} 句` }, new AbortController().signal, noProgress)
 
     const journal = openStore(dir).readJournal()
     expect(journal.filter((e) => e.type === 'scene/fold')).toHaveLength(1)
@@ -296,7 +296,7 @@ describe('createSession', () => {
     )
     let error: Error | undefined
     try {
-      await session.beat('我对不存在的人说。', new AbortController().signal, noProgress, '不存在')
+      await session.beat({ text: '我对不存在的人说。', to: '不存在' }, new AbortController().signal, noProgress)
     } catch (reason) {
       error = reason as Error
     }
@@ -328,8 +328,8 @@ describe('createSession', () => {
       }),
     )
 
-    await expect(session.beat('第一句', new AbortController().signal, noProgress)).rejects.toMatchObject({ code: 'E_MODEL_CALL' })
-    await session.beat('第二句', new AbortController().signal, noProgress)
+    await expect(session.beat({ text: '第一句' }, new AbortController().signal, noProgress)).rejects.toMatchObject({ code: 'E_MODEL_CALL' })
+    await session.beat({ text: '第二句' }, new AbortController().signal, noProgress)
 
     const self = openStore(dir)
       .readJournal()
@@ -341,7 +341,7 @@ describe('createSession', () => {
   it('reset()：clock 归 0、journal 清空', async () => {
     const dir = tmpDir()
     const session = makeSession(dir, stubLlm())
-    await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     expect(session.view().clock).toBe(3)
 
     session.reset()
@@ -357,7 +357,7 @@ describe('createSession', () => {
       tmpDir(),
       stubLlm({ narration: async () => ({ text: '', toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/narration' }) }),
     )
-    const res = await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    const res = await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     expect(res.beat?.fallback).toBe(true)
     expect(res.beat?.passage).toContain('这一拍的叙述没有生成')
   })
@@ -365,7 +365,7 @@ describe('createSession', () => {
   it('动作提示：passage 帧与 view() 的 beat 都带 hints，passage.jsonl 也落盘', async () => {
     const dir = tmpDir()
     const session = makeSession(dir, stubLlm())
-    const res = await session.beat('我把两枚银元塞进安手里。', new AbortController().signal, noProgress)
+    const res = await session.beat({ text: '我把两枚银元塞进安手里。' }, new AbortController().signal, noProgress)
 
     // res.beat 就是 SSE 的 passage 帧数据
     expect(res.beat?.hints).toEqual(hints)
@@ -380,7 +380,7 @@ describe('createSession', () => {
       dir,
       stubLlm({ suggest: async () => Promise.reject(new Error('ETIMEDOUT')) }),
     )
-    const res = await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    const res = await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
 
     expect(res.beat?.passage).toBe(narration)
     expect(res.beat).not.toHaveProperty('hints')
@@ -389,7 +389,7 @@ describe('createSession', () => {
 
   it('view() 的 beats 里玩家原话来自本拍的 claim', async () => {
     const session = makeSession(tmpDir(), stubLlm())
-    await session.beat('我把两枚银元塞进安手里。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我把两枚银元塞进安手里。' }, new AbortController().signal, noProgress)
     expect(session.view().beats[0]?.player).toBe('我把两枚银元塞进安手里。')
   })
 
@@ -419,7 +419,7 @@ describe('createSession', () => {
         },
       }),
     )
-    await session.beat('我看了看柜台。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我看了看柜台。' }, new AbortController().signal, noProgress)
 
     // 裁判：只有地点行，没有地点卡与 premise；在场行不列陈设
     const referee = refereePrompts.join('\n')
@@ -437,7 +437,7 @@ describe('createSession', () => {
 
   it('authorView()：journal 与 usage 都有内容，单拍详情能拿到 prompts 与 notes', async () => {
     const session = makeSession(tmpDir(), stubLlm())
-    await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
 
     const view = session.authorView()
     expect(view.journal).toHaveLength(1)
@@ -532,7 +532,7 @@ describe('内容保存', () => {
     expect(status.activeHash).toBe(status.diskHash)
     expect(status.changed).toBe(false)
     systems.length = 0
-    await scoped.beat('我推门进去。', new AbortController().signal, noProgress)
+    await scoped.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     expect(systems.join('\n')).toContain('这句是新补的。')
   })
 
@@ -552,7 +552,7 @@ describe('内容保存', () => {
       }),
     )
     const before = readFileSync(contentPath)
-    const pending = session.beat('我推门进去。', new AbortController().signal, noProgress)
+    const pending = session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     let code = ''
     try {
       session.saveContent(JSON.stringify(pack()))
@@ -573,7 +573,7 @@ describe('聚焦（对谁说）', () => {
   it('只叫玩家 + 目标：journal 存实体 id，SSE 帧里只有显示名', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir)
-    const res = await session.beat('我把两枚银元塞进安手里。', signal(), noProgress, '安')
+    const res = await session.beat({ text: '我把两枚银元塞进安手里。', to: '安' }, signal(), noProgress)
 
     const journal = openStore(dir).readJournal()
     // 医生也是热人物，但这一拍没叫他
@@ -588,7 +588,7 @@ describe('聚焦（对谁说）', () => {
   it('不传 to 且正文没提人：默认全员调度，玩家 claim 没有 to', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir)
-    const res = await session.beat('我推门进去。', signal(), noProgress)
+    const res = await session.beat({ text: '我推门进去。' }, signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims.map((claim) => claim.actor)).toEqual(['player', 'ann', 'doc'])
     expect(openStore(dir).readJournal()[0]?.claims.find((claim) => claim.actor === 'player')).not.toHaveProperty('to')
@@ -598,7 +598,7 @@ describe('聚焦（对谁说）', () => {
   it('没发 to 时按正文补聚焦：只叫玩家与那个人，且不留注记', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir)
-    const res = await session.beat('我走到安面前，把银元放下。', signal(), noProgress)
+    const res = await session.beat({ text: '我走到安面前，把银元放下。' }, signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims.map((claim) => claim.actor)).toEqual(['player', 'ann'])
     expect(res.beat?.playerTo).toBe('安')
@@ -609,7 +609,7 @@ describe('聚焦（对谁说）', () => {
   it('空串 to 且正文没提人：与缺省同义，所有人', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir)
-    const res = await session.beat('我推门进去。', signal(), noProgress, '')
+    const res = await session.beat({ text: '我推门进去。' }, signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims).toHaveLength(3)
     expect(res.beat).not.toHaveProperty('playerTo')
@@ -618,7 +618,7 @@ describe('聚焦（对谁说）', () => {
   it('未知显示名：忽略聚焦、本拍仍全员，并在该拍 notes 留一条', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir)
-    const res = await session.beat('我朝门口喊了一声。', signal(), noProgress, '科迪')
+    const res = await session.beat({ text: '我朝门口喊了一声。', to: '科迪' }, signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims.map((claim) => claim.actor)).toEqual(['player', 'ann', 'doc'])
     expect(res.beat).not.toHaveProperty('playerTo')
@@ -629,7 +629,7 @@ describe('聚焦（对谁说）', () => {
   it('重名：无法唯一匹配，忽略聚焦并记 notes', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir, stubLlm(), { player: '你', ann: '安', doc: '安' })
-    const res = await session.beat('我把银元推过去。', signal(), noProgress, '安')
+    const res = await session.beat({ text: '我把银元推过去。', to: '安' }, signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims).toHaveLength(3)
     expect(res.beat).not.toHaveProperty('playerTo')
@@ -640,7 +640,7 @@ describe('聚焦（对谁说）', () => {
   it('目标是玩家自己：忽略聚焦并记 notes', async () => {
     const dir = tmpDir()
     const session = makeFocusSession(dir)
-    const res = await session.beat('我自言自语。', signal(), noProgress, '你')
+    const res = await session.beat({ text: '我自言自语。', to: '你' }, signal(), noProgress)
 
     expect(openStore(dir).readJournal()[0]?.claims).toHaveLength(3)
     expect(res.beat).not.toHaveProperty('playerTo')
@@ -684,7 +684,7 @@ describe('换世界（开新局选包）', () => {
 
   it("reset('other')：标题换成新包、新目录落日志、旧目录两份日志字节不变", async () => {
     const { session, dirA, dirB, packB } = twoWorldSession()
-    await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     const journalA = readFileSync(join(dirA, 'journal.jsonl'))
     const passageA = readFileSync(join(dirA, 'passage.jsonl'))
 
@@ -695,7 +695,7 @@ describe('换世界（开新局选包）', () => {
     expect(session.view().beats).toHaveLength(0)
     expect(session.view().clock).toBe(0)
 
-    await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
 
     expect(openStore(dirB).readJournal()).toHaveLength(1)
     expect(openStore(dirB).readPassage()).toHaveLength(1)
@@ -706,7 +706,7 @@ describe('换世界（开新局选包）', () => {
   it("reset('nope') / reset('../x')：E_UNKNOWN_WORLD，当前世界与日志都不动", async () => {
     for (const world of ['nope', '../x']) {
       const { session, dirA, packA } = twoWorldSession()
-      await session.beat('我推门进去。', new AbortController().signal, noProgress)
+      await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
       const journalA = readFileSync(join(dirA, 'journal.jsonl'))
       const passageA = readFileSync(join(dirA, 'passage.jsonl'))
       let thrown: unknown
@@ -726,7 +726,7 @@ describe('换世界（开新局选包）', () => {
 
   it('目标包内容非法：E_INVALID_CONTENT + errors，当前世界与日志都不动', async () => {
     const { session, dirA, pathB, packA, packB } = twoWorldSession()
-    await session.beat('我推门进去。', new AbortController().signal, noProgress)
+    await session.beat({ text: '我推门进去。' }, new AbortController().signal, noProgress)
     const journalA = readFileSync(join(dirA, 'journal.jsonl'))
     // core 只有三个字：validatePack 必报
     const ann = packB.characters[0]
@@ -792,7 +792,7 @@ describe('自走拍（/api/advance）', () => {
     expect(stopped.outcome).toBe('settled')
     expect(stopped.stop).toEqual({ soft: 'addressed' })
 
-    const ignored = await session.advance(new AbortController().signal, noProgress, true)
+    const ignored = await session.advance(new AbortController().signal, noProgress, { ignoreSoftStop: true })
     expect(ignored.outcome).toBe('settled')
     expect(ignored.stop).toBeUndefined()
   })
@@ -800,7 +800,7 @@ describe('自走拍（/api/advance）', () => {
   it('硬停不能被“继续”关掉', async () => {
     const dir = tmpDir()
     const session = makeSession(dir, stubLlm({ cognition: async () => ({ text: JSON.stringify({ inner: '', outward: '' }), toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/cognition' }) }))
-    const res = await session.advance(new AbortController().signal, noProgress, true)
+    const res = await session.advance(new AbortController().signal, noProgress, { ignoreSoftStop: true })
 
     expect(res.stop).toEqual({ hard: 'silence' })
   })
@@ -808,5 +808,45 @@ describe('自走拍（/api/advance）', () => {
   it('view().autoAdvance 下发了 maxBeats（缺省 3）', () => {
     const session = makeSession(tmpDir(), stubLlm())
     expect(session.view().autoAdvance).toEqual({ maxBeats: 3 })
+  })
+})
+
+describe('回合收尾 finalize（决策 #61）', () => {
+  const signal = (): AbortSignal => new AbortController().signal
+
+  it('final:false 的回合没有正文；finalize 补上，seq 指向回合末拍', async () => {
+    const dir = tmpDir()
+    const session = makeSession(dir, stubLlm())
+    const first = await session.beat({ text: '我推门进去。', final: false }, signal(), noProgress)
+    expect(first.beat).toBeUndefined()
+    expect(openStore(dir).readPassage()).toHaveLength(0)
+
+    const done = await session.finalize(signal(), noProgress)
+    expect(done.seq).toBe(first.seq)
+    expect(done.beat?.passage).toBe(narration)
+    expect(openStore(dir).readPassage()).toHaveLength(1)
+  })
+
+  it('幂等：再 finalize 返回同一个 seq，不多写一行、不重调旁白', async () => {
+    const dir = tmpDir()
+    let narrations = 0
+    const llm = stubLlm({
+      narration: async () => {
+        narrations += 1
+        return { text: narration, toolCalls: [], inputTokens: 0, outputTokens: 0, model: 'stub/narration', cost: 0, retries: 0 }
+      },
+    })
+    const session = makeSession(dir, llm)
+    await session.beat({ text: '我推门进去。', final: false }, signal(), noProgress)
+    const first = await session.finalize(signal(), noProgress)
+    const again = await session.finalize(signal(), noProgress)
+    expect(again.seq).toBe(first.seq)
+    expect(narrations).toBe(1)
+    expect(openStore(dir).readPassage()).toHaveLength(1)
+  })
+
+  it('journal 为空时抛 E_NOTHING_TO_FINALIZE', async () => {
+    const session = makeSession(tmpDir(), stubLlm())
+    await expect(session.finalize(signal(), noProgress)).rejects.toMatchObject({ code: 'E_NOTHING_TO_FINALIZE' })
   })
 })

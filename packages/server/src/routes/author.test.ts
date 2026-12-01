@@ -95,10 +95,10 @@ function callText(call: PromptCall | undefined): string {
 describe('世界背景：按当前地点注入，裁判不拿散文', () => {
   it('移动后的下一拍：人物/旁白换成街道卡，裁判两张卡与 premise 都没有', async () => {
     const target = session(stubLlm())
-    const first = await target.beat('我推门出去。', new AbortController().signal, () => {})
+    const first = await target.beat({ text: '我推门出去。' }, new AbortController().signal, () => {})
     expect(first.seq).toBeGreaterThan(0)
 
-    const second = await target.beat('街上有人吗？', new AbortController().signal, () => {})
+    const second = await target.beat({ text: '街上有人吗？' }, new AbortController().signal, () => {})
     const res = await app(target).request(`/author/beat/${second.seq}`)
     expect(res.status).toBe(200)
     const body = (await res.json()) as { data: { prompts: PromptCall[] } }

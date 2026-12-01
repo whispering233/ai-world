@@ -27,12 +27,15 @@ import {
   DEFAULT_MAX_BEATS,
   healthView,
   JOURNAL_FILE,
+  narrationEvents,
+  narrateRound,
   openScene,
   openStore,
   PASSAGE_FILE,
   playerView,
   replay,
   replayCharacters,
+  roundPrefix,
   runBeat,
   sceneText,
   seedCharacters,
@@ -74,6 +77,24 @@ export interface SessionOptions {
   maxBeats?: number
 }
 
+/** 一拍的进度回调：`phase:'settled'` 只在裁判返回、账本落定后发一次。 */
+export type BeatProgress = (elapsedMs: number, phase?: 'settled') => void
+
+export interface BeatRequest {
+  text: string
+  /** 对谁说：在场者的显示名；空串/缺省 = 自动推断（C10）；all=true = 显式所有人（C11） */
+  to?: string
+  /** 显式「所有人」：跳过 `to` 解析与正文推断（C11）；与 `to` 互斥，路由层已拦 */
+  all?: boolean
+  /** 本拍是回合最后一拍（决策 #61）；缺省 true，只为兼容老调用方 */
+  final?: boolean
+}
+
+export interface AdvanceRequest {
+  ignoreSoftStop?: boolean
+  final?: boolean
+}
+
 export interface BeatOutcome {
   /** 本拍 journal 序号；`outcome: 'silent'` 时为 0 */
   seq: number
@@ -105,25 +126,18 @@ export interface Session {
   /** 唯一写入：校验通过后写 `content/`，不改 `activeHash`、不改运行时世界 */
   saveContent(text: string): SavedContent
   /** 单飞：已有拍在结算时立刻抛 `code: 'E_BEAT_IN_FLIGHT'`，不排队 */
-  beat(
-    text: string,
-    signal: AbortSignal,
-    onProgress: (elapsedMs: number, phase?: 'settled') => void,
-    /** 对谁说：在场者的显示名；空串/缺省 = 自动推断（C10）；all=true = 显式所有人（C11） */
-    to?: string,
-    /** 显式「所有人」：跳过 `to` 解析与正文推断（C11）；与 `to` 互斥，路由层已拦 */
-    all?: boolean,
-  ): Promise<BeatOutcome>
+  beat(input: BeatRequest, signal: AbortSignal, onProgress: BeatProgress): Promise<BeatOutcome>
   /**
    * 无玩家主张的一拍（自走，api/20 §5）。
    * `ignoreSoftStop` = “继续”：软停不再算停，硬停照常拦。
    * 无人开口是**正常硬停**（`outcome: 'silent'`），不抛错。
    */
-  advance(
-    signal: AbortSignal,
-    onProgress: (elapsedMs: number, phase?: 'settled') => void,
-    ignoreSoftStop?: boolean,
-  ): Promise<BeatOutcome>
+  advance(signal: AbortSignal, onProgress: BeatProgress, input?: AdvanceRequest): Promise<BeatOutcome>
+  /**
+   * 回合收尾（决策 #61）：不推进世界，只把**最后一个回合**的正文补出来。
+   * 幂等：已经有 passage 就原样返回那一条；journal 为空抛 `E_NOTHING_TO_FINALIZE`。
+   */
+  finalize(signal: AbortSignal, onProgress: BeatProgress): Promise<BeatOutcome>
   /**
    * 开新局：缺省重开当前世界。
    * `world` 不在 `worlds` 里抛 `E_UNKNOWN_WORLD`；目标内容包校验失败抛 `E_INVALID_CONTENT` + `errors`。
@@ -329,23 +343,18 @@ export function createSession(opts: SessionOptions): Session {
     }
   }
 
-  async function beat(
-    text: string,
-    clientSignal: AbortSignal,
-    onProgress: (elapsedMs: number, phase?: 'settled') => void,
-    to?: string,
-    all?: boolean,
-  ): Promise<BeatOutcome> {
-    const playerClaim = clip(text)
+  async function beat(input: BeatRequest, clientSignal: AbortSignal, onProgress: BeatProgress): Promise<BeatOutcome> {
+    const playerClaim = clip(input.text)
     // 聚焦先解析：显式 all 不碰；否则显式 to 优先，对不上就退回所有人并留注记，不阻挠本拍（决策 #48）
-    const { focus, note: focusNote } = beatFocus(playerClaim, to, all === true)
+    const { focus, note: focusNote } = beatFocus(playerClaim, input.to, input.all === true)
     const res = await run(
       {
         playerClaim,
-        truncated: playerClaim !== text,
+        truncated: playerClaim !== input.text,
         ...(focus === undefined ? {} : { focus }),
         ...(focusNote === undefined ? {} : { focusNote }),
         ignoreSoftStop: false,
+        final: input.final ?? true,
       },
       clientSignal,
       onProgress,
@@ -359,10 +368,10 @@ export function createSession(opts: SessionOptions): Session {
 
   async function advance(
     clientSignal: AbortSignal,
-    onProgress: (elapsedMs: number, phase?: 'settled') => void,
-    ignoreSoftStop = false,
+    onProgress: BeatProgress,
+    input: AdvanceRequest = {},
   ): Promise<BeatOutcome> {
-    return run({ ignoreSoftStop }, clientSignal, onProgress)
+    return run({ ignoreSoftStop: input.ignoreSoftStop === true, final: input.final ?? true }, clientSignal, onProgress)
   }
 
   /**
@@ -370,9 +379,9 @@ export function createSession(opts: SessionOptions): Session {
    * 裁判、账本、journal、折场完全相同。
    */
   async function run(
-    input: { playerClaim?: string; truncated?: boolean; focus?: EntId; focusNote?: string; ignoreSoftStop: boolean },
+    input: { playerClaim?: string; truncated?: boolean; focus?: EntId; focusNote?: string; ignoreSoftStop: boolean; final: boolean },
     clientSignal: AbortSignal,
-    onProgress: (elapsedMs: number, phase?: 'settled') => void,
+    onProgress: BeatProgress,
   ): Promise<BeatOutcome & { notes: string[] }> {
     if (busy) throw coded('E_BEAT_IN_FLIGHT', '上一拍还在结算')
     busy = true
@@ -414,6 +423,8 @@ export function createSession(opts: SessionOptions): Session {
         // 自走拍的“被指向者”来自上一拍已提交的 claim（决策 #54）：不读文本，只读结构化 to
         ...(previousClaims.length === 0 ? {} : { previousClaims }),
         ...(focus === undefined ? {} : { playerTo: focus }),
+        // 回合最后一拍才写正文（决策 #61）：final 缺省 true，老调用方行为不变
+        final: input.final,
         telemetry: sink.telemetry,
         // 账本落定 = 可证的中途状态（docs/api/20-api-beat.md §2）：裁判返回后立刻报一次
         onSettled: () => onProgress(Math.round(performance.now() - startedAt), 'settled'),
@@ -471,14 +482,16 @@ export function createSession(opts: SessionOptions): Session {
               ? undefined
               : { hard: res.stop.hard }
             : res.stop
-      return {
+      const result: BeatOutcome & { notes: string[] } = {
         seq: res.journalSeq,
         outcome: 'settled',
         ...(stop === undefined ? {} : { stop }),
         view: next,
-        beat: beatView,
         notes: res.notes,
       }
+      // 回合中间拍没有正文（决策 #61）：不挂 beat，路由因此不发 passage 帧
+      if (res.passage !== '') result.beat = beatView
+      return result
     } finally {
       clearInterval(timer)
       busy = false
@@ -553,6 +566,67 @@ export function createSession(opts: SessionOptions): Session {
     return Object.assign(coded('E_INVALID_CONTENT', `内容校验失败：${errors.join('；')}`), { errors })
   }
 
+  /**
+   * 回合收尾（决策 #61）：不推进世界，只把最后一个回合的正文补出来。
+   * 幂等：已经有 passage 就原样返回那一条（不重调模型、不多写一行）。
+   */
+  async function finalize(clientSignal: AbortSignal, onProgress: BeatProgress): Promise<BeatOutcome> {
+    if (busy) throw coded('E_BEAT_IN_FLIGHT', '上一拍还在结算')
+    busy = true
+    const startedAt = performance.now()
+    const deadline = AbortSignal.timeout(opts.timeoutMs ?? BEAT_TIMEOUT_MS)
+    const signal = AbortSignal.any([clientSignal, deadline])
+    const timer = setInterval(() => onProgress(Math.round(performance.now() - startedAt)), 1000)
+    timer.unref()
+    const sink: BeatSink = { telemetry: { models: { ...models }, usage: zeroUsageByRole() }, calls: [] }
+    const scoped = withBeatScope(opts.llm, signal, sink)
+    try {
+      const round = roundPrefix(state.journal, pack.player, false)
+      const last = round.beats.at(-1)
+      if (last === undefined) throw coded('E_NOTHING_TO_FINALIZE', '还没有可以收尾的回合')
+      // 已经有正文的回合直接认：幂等的另一半在这里，不在调用方
+      const existing = state.passages.find((p) => (p as { beatSeq?: number }).beatSeq === last.seq)
+      if (existing === undefined) {
+        const events = narrationEvents(
+          round.beats.map((b) => ({
+            claims: b.claims,
+            order: b.order,
+            verdicts: b.verdicts,
+            ...(b.committed === undefined ? {} : { committed: b.committed }),
+          })),
+          pack.names,
+        )
+        const narrated = await narrateRound(createNarrator(scoped), {
+          clockBefore: round.clockBefore ?? last.clock,
+          clockAfter: last.clock,
+          sceneText: sceneText(pack, state.world),
+          ...(pack.background?.premise === undefined ? {} : { premise: pack.background.premise }),
+          events,
+        })
+        try {
+          store.appendPassage({
+            clock: last.clock,
+            text: narrated.passage,
+            source: narrated.failed ? 'fallback' : 'narrator',
+            beatSeq: last.seq,
+          })
+        } catch (error) {
+          throw coded('E_STORE_WRITE', `passage 写入失败：${(error as Error).message}`)
+        }
+        state.passages = store.readPassage()
+        notes.set(last.seq, [...(notes.get(last.seq) ?? []), ...narrated.notes])
+      }
+      const next = view()
+      const beatView = next.beats.find((b) => b.seq === last.seq)
+      if (beatView === undefined) throw coded('E_INTERNAL', `投影里找不到回合 ${last.seq}`)
+  return { seq: last.seq, outcome: 'settled', view: next, beat: beatView }
+    } finally {
+      clearInterval(timer)
+      busy = false
+      accumulate(sink.telemetry)
+    }
+  }
+
   return {
     view,
     authorView: sessionAuthorView,
@@ -562,6 +636,7 @@ export function createSession(opts: SessionOptions): Session {
     saveContent,
     beat,
     advance,
+    finalize,
     reset,
     inFlight: () => busy,
   }
