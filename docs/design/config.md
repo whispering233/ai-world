@@ -2,52 +2,47 @@
 
 ## 1. 模型配置（`config/models.json`）
 
-换通道不该改代码——改一行 JSON 就行。
-
-仓库自带的这份文件是**空模板**：一个模型串都不钉，四个角色全部跟随 pi（§1.1）。要固定某个角色，才在 `models` 里写明。
+**模型只有一个来源：`config/models.json`。** 缺了这个文件、或缺任何一个角色，启动直接报错退出——
+不读 pi 的 `~/.pi/agent/settings.json`，也不看 `PI_MODEL` / `PI_PROVIDER`。
+别的会话在用 pi 的那份配置；本项目是一个独立项目，有自己的模型配置。
 
 ```json
 {
-  "models": {},
+  "models": {
+    "cognition": "opencode-go/deepseek-v4.1-flash",
+    "referee": "opencode-go/deepseek-v4.1-flash",
+    "narration": "opencode-go/deepseek-v4.1-flash",
+    "suggest": "opencode-go/deepseek-v4.1-flash"
+  },
   "sessionIdPrefix": "play"
 }
 ```
 
 键名就是调用点：`cognition` = 人物认知，`referee` = 裁判，`narration` = 渲染，`suggest` = 动作提示。
+每个值都是 `provider/modelId` 的完整串。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
-| `models.cognition` | 否 | 人物认知角色。缺省跟随 pi 的默认模型（见 §1.1） |
-| `models.referee` | 否 | 裁判角色。缺省同上 |
-| `models.narration` | 否 | 渲染角色。缺省同上 |
-| `models.suggest` | 否 | 动作提示角色。缺省跟随 `cognition`，不另立一档（`50 §2`） |
+| `models.cognition` | **是** | 人物认知角色 |
+| `models.referee` | **是** | 裁判角色 |
+| `models.narration` | **是** | 渲染角色 |
+| `models.suggest` | 否 | 动作提示角色；缺省跟随 `cognition`，不另立一档（`50 §2`） |
 | `sessionIdPrefix` | 否 | opencode 的路由头前缀，缺省 `play`；每次运行追加随机后缀 |
 | `retry` | 否 | 临时错误重试：`{ enabled, maxRetries, baseDelayMs }`。缺省取 `packages/core/src/llm.ts` 的 `DEFAULT_RETRY`（唯一来源）；不写就等于缺省，不必把默认值抄进文件 |
 | `autoAdvance.maxBeats` | 否 | 一次自走回合最多推进几拍（整数，clamp `[1,12]`，缺省 3）。**由客户端计数并消费**，服务端只经 `GET /api/session` 下发；它不是世界状态，不进 journal |
 
-这份文件实际是**运行配置**，不是只装模型：`retry` 与 `autoAdvance` 都不是模型串。名字沿用 `models.json` 是因为路径被 `AI_WORLD_CONFIG` 钉住了；第三个非模型字段出现时再改名，不为一个字段提前动。
+这份文件实际是**运行配置**，不只装模型：`retry` 与 `autoAdvance` 都不是模型串。名字沿用 `models.json` 是因为路径被 `AI_WORLD_CONFIG` 钉住了。
 
-### 1.1 缺省值从 pi 自己的设置推导
+### 1.1 不做任何隐式回退
 
-```text
-model 侧：config/models.json 显式值 > PI_MODEL > ~/.pi/agent/settings.json 的 defaultModel
-provider 侧：PI_PROVIDER > ~/.pi/agent/settings.json 的 defaultProvider
-两侧都取到，才能拼出 provider/modelId
-```
+- 文件读不到 → 报错（不猜默认值）。
+- 角色没写 → 报错，错误信息点名缺的是哪个角色。
+- 角色写成空串 / 非字符串 → 报错。
+- 环境变量 `PI_MODEL` / `PI_PROVIDER` 与 pi 的 `settings.json` **一律不参与**模型解析；它们属于 pi 自己，不属于这个项目。
 
-`PI_MODEL` 只有裸模型名（如 `deepseek-v4.1-flash`），provider 必须另取——所以模型与 provider 是**两条并列的链**，不是一个覆盖另一个。
+**凭据仍从 pi 拿**：只读 `~/.pi/agent/auth.json` 里的 key（见 [build.md](build.md)），不另存一份密钥、不改写 pi 的登录状态。这是唯一与 pi 共享的东西：**它给钥匙，不给模型**。
 
-代码里出现具体模型串即为缺陷：它会让项目停在某一天的默认档上，而 pi 早就换了。仓库自带的 `config/models.json` 因此是空模板，不是示例值。启动第一行打印实际使用的四个模型串，调错当场可见。
-
-规则：
-
-- **仓库自带的配置不钉任何模型**：四角色全部跟随 pi；要钉死才写进文件。
-- **文件不存在 = 跟随 pi 的默认模型**，不报错。
-- **文件存在但写坏了 = 抛错**，不静默降级（把 `cognition` 写成空串会直接报 `models.cognition` 相关错误）。
-- **两条链都取不到 = 启动报错退出**，不回退任何内置常量。静默兜底会让项目停在某一天的默认档上，而启动日志看起来一切正常。
-- 四个角色只是**调用点标签与成本分桶**，允许全部指向同一个模型。默认就是同一个。
-- 路径可用环境变量 `AI_WORLD_CONFIG` 覆盖，便于并行跑不同通道。
-
+启动第一行打印实际使用的四个模型串，调错当场可见。
 ## 2. 模型串格式
 
 `provider/modelId`，provider 必须在 pi-ai 的供应商目录里（`@earendil-works/pi-ai/providers/all`）。常用：

@@ -37,56 +37,28 @@ export const DEFAULT_MAX_BEATS = 3
 export const MAX_BEATS_LIMIT = 12
 
 const MISSING_MODEL =
-  '未找到模型：请在 config/models.json 里写明角色模型，或让 pi 有一个默认模型（settings.json，或 PI_MODEL + PI_PROVIDER）'
+  '未找到模型：本项目的模型只从 config/models.json 读，四个角色都必须写明 `provider/modelId`；不回退到 pi 的 settings.json 或环境变量'
 
-/** pi CLI 的状态目录：`settings.json` 与 `auth.json` 都在这里。 */
+/** pi CLI 的状态目录：`auth.json` 在这里（只取凭据，不取模型）。 */
 export function piAgentDir(): string {
   return join(homedir(), '.pi', 'agent')
 }
 
 /**
- * 默认模型 = pi CLI 自己的默认模型。
- *
- * model 侧与 provider 侧是**并列的两条链**，不是一个覆盖另一个：
- * model 侧 `PI_MODEL` > settings 的 `defaultModel`；provider 侧 `PI_PROVIDER` > settings 的 `defaultProvider`。
- * `PI_MODEL` 只有裸模型名，所以两侧都取到才拼得出 `provider/modelId`（docs/design/config.md §1.1）。
- */
-export function readPiDefaultModel(agentDir: string): string | undefined {
-  let settings: Record<string, unknown> = {}
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8'))
-    settings = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {}
-  } catch {
-    // 没有 settings.json 就只靠环境变量——不能把已经拿到的 PI_MODEL 一起丢掉
-  }
-  const pick = (env: string | undefined, key: string): string | undefined => {
-    if (env !== undefined && env !== '') return env
-    const value = settings[key]
-    return typeof value === 'string' && value !== '' ? value : undefined
-  }
-  const provider = pick(process.env['PI_PROVIDER'], 'defaultProvider')
-  const model = pick(process.env['PI_MODEL'], 'defaultModel')
-  return provider !== undefined && model !== undefined ? `${provider}/${model}` : undefined
-}
-
-/**
  * 一个角色最终用哪个模型串。
  *
- * 显式值写坏了（空串、非字符串）**抛错**，不静默降级；没写就跟随 pi 的默认值；
- * 两边都没有就报错退出，不回退任何内置常量（docs/design/config.md §1.1）。
+ * 只有一处来源：`config/models.json`。写坏了（空串、非字符串）或没写**都抛错**，
+ * 不跟随 pi 的默认值、不看 `PI_MODEL` / `PI_PROVIDER`——其他会话在用 pi 的配置，
+ * 本项目是一个独立项目，必须有自己的模型配置。
  */
-function resolveRole(role: ModelRole, value: unknown, base: string | undefined): string {
+function resolveRole(role: ModelRole, value: unknown): string {
   if (typeof value === 'string' && value.trim() !== '') return value.trim()
-  if (value !== undefined) {
-    throw new Error(`配置错误：models.${role} 必须是非空字符串（当前 ${JSON.stringify(value)}）`)
-  }
-  if (base === undefined) throw new Error(`配置错误：${role}。${MISSING_MODEL}`)
-  return base
+  if (value === undefined) throw new Error(`配置错误：缺少 models.${role}。${MISSING_MODEL}`)
+  throw new Error(`配置错误：models.${role} 必须是非空字符串（当前 ${JSON.stringify(value)}）。${MISSING_MODEL}`)
 }
 
 function build(
   models: Record<string, unknown>,
-  base: string | undefined,
   prefix: unknown,
   retry: unknown,
   autoAdvance: unknown,
@@ -95,10 +67,10 @@ function build(
   const suggest = models['suggest'] === undefined ? models['cognition'] : models['suggest']
   return {
     models: {
-      cognition: resolveRole('cognition', models['cognition'], base),
-      referee: resolveRole('referee', models['referee'], base),
-      narration: resolveRole('narration', models['narration'], base),
-      suggest: resolveRole('suggest', suggest, base),
+      cognition: resolveRole('cognition', models['cognition']),
+      referee: resolveRole('referee', models['referee']),
+      narration: resolveRole('narration', models['narration']),
+      suggest: resolveRole('suggest', suggest),
     },
     sessionIdPrefix:
       typeof prefix === 'string' && prefix.trim() !== '' ? prefix.trim() : DEFAULT_SESSION_PREFIX,
@@ -107,32 +79,24 @@ function build(
   }
 }
 
-export function defaultConfig(base?: string): ModelConfig {
-  return build({}, base, undefined, undefined, undefined)
-}
-
-/** 读配置。文件不存在 = 全跟随 pi；文件存在但写坏了 = 抛错，不静默降级。 */
-export function loadModelConfig(path: string, base?: string): ModelConfig {
+/** 读配置。文件不存在、或四个角色没写全，一律抛错，不静默降级。 */
+export function loadModelConfig(path: string): ModelConfig {
   let text: string
   try {
     text = readFileSync(path, 'utf8')
   } catch {
-    return defaultConfig(base)
+    throw new Error(`配置错误：读不到 ${path}。${MISSING_MODEL}`)
   }
 
   const parsed: unknown = JSON.parse(text)
   const raw = asRecord(parsed) ?? {}
-  return build(asRecord(raw['models']) ?? {}, base, raw['sessionIdPrefix'], raw['retry'], raw['autoAdvance'])
+  return build(asRecord(raw['models']) ?? {}, raw['sessionIdPrefix'], raw['retry'], raw['autoAdvance'])
 }
 
-/**
- * 唯一取配置入口：自己读 `AI_WORLD_CONFIG`，模型串落到 pi 的默认值上。
- *
- * 调用点不再各拼一遍 `join(homedir(), '.pi', 'agent')` 与配置路径。
- */
-export function resolveModelConfig(agentDir: string = piAgentDir()): ModelConfig {
+/** 唯一取配置入口：自己读 `AI_WORLD_CONFIG`，缺配置就报错退出（不猜默认值）。 */
+export function resolveModelConfig(): ModelConfig {
   const path = process.env['AI_WORLD_CONFIG'] ?? DEFAULT_CONFIG_PATH
-  return loadModelConfig(path, readPiDefaultModel(agentDir))
+  return loadModelConfig(path)
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

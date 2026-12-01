@@ -98,15 +98,15 @@ AI_WORLD=westworld pnpm play --beats 20  # 换世界：读 content/westworld.jso
 
 ## 5. 模型配置
 
-默认模型**跟着 pi CLI 自己走**，不在代码里写死：
+模型**只从 `config/models.json` 读**，四个角色都必填（`cognition` 人物认知 / `referee` 裁判 / `narration` 渲染 / `suggest` 动作提示，后者可省、省了跟 `cognition`）：
 
 ```text
-model 侧：config/models.json 显式值 > PI_MODEL > ~/.pi/agent/settings.json 的 defaultModel
-provider 侧：PI_PROVIDER > ~/.pi/agent/settings.json 的 defaultProvider
-两侧都取到，才能拼出 provider/modelId；都取不到就启动报错，不回退内置常量
+文件缺失 / 角色缺失 / 值写坏 → 启动报错退出
+pi 的 settings.json 与 PI_MODEL / PI_PROVIDER 一律不参与模型解析
+凭据仍只读 ~/.pi/agent/auth.json
 ```
 
-`config/models.json` 只写要覆盖的角色（`cognition` 人物认知 / `referee` 裁判 / `narration` 渲染 / `suggest` 动作提示）；四个角色缺省指向同一模型。仓库自带的这份是**空模板**，一个模型串都不钉。启动第一行会打印实际使用的模型串，调错立刻可见。
+仓库自带的这份写的是 `opencode-go/deepseek-v4.1-flash`。启动第一行会打印实际使用的模型串，调错立刻可见。
 
 换供应商只改配置，不改代码。凭据从 `~/.pi/agent/auth.json` 只读解析，本程序不改写 pi 的登录状态。
 
@@ -133,7 +133,7 @@ pnpm experiment:multi-round -- --beats 20 --tag baseline-2x --force
 | `裁决失败（本拍无进展）` | 裁判三次尝试全失败 | 该拍空转、账本不动，继续输入即可 |
 | `/api/advance` 返回 `outcome:'silent'` | 这一拍没人开口，世界没有前进 | 正常停，不是错误；客户端交还控制权即可 |
 | `认知失败（本拍沉默）：<人>` | 某个人物调用失败 | 它这拍没开口，其余人照常结算 |
-| `Provider is not configured` | 模型串的 provider 与凭据不匹配 | 检查 `settings.json` 的 `defaultProvider` 与 `auth.json` |
+| `Provider is not configured` | 模型串的 provider 与凭据不匹配 | 检查 `config/models.json` 里的 provider 与 `auth.json` 里有没有这个 provider 的 key |
 | 所有调用立刻报 `AggregateError (ETIMEDOUT)` | 启动命令漏了 `--network-family-autoselection-attempt-timeout=2000`，Node 250ms 选路上限掐断了慢链路连接 | 用 `pnpm play`，或手敲命令时补上该 flag |
 | 重试次数持续上涨 | 供应商抖动 | 属预期，重试只覆盖可重试错误；配额类错误立即失败 |
 

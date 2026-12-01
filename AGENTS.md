@@ -42,7 +42,7 @@
 
 ## 模型与凭据
 
-- 模型串**不写进代码**：要么 `config/models.json` 显式覆盖，要么跟随 pi 的默认（provider 取 `PI_PROVIDER` > `settings.json` 的 `defaultProvider`，model 取 `PI_MODEL` > `defaultModel`）。两条链都取不到就启动报错退出，不回退内置常量；仓库自带的 `config/models.json` 是空模板。
+- 模型**只从 `config/models.json` 读**：四个角色都必填（`suggest` 可省，省了跟 `cognition`），文件缺失或角色缺失就启动报错。**不读 pi 的 `settings.json`，也不看 `PI_MODEL` / `PI_PROVIDER`**——别的会话在用那份配置，本项目要独立。凭据仍只读 `~/.pi/agent/auth.json`。
 - 凭据只读 `~/.pi/agent/auth.json`，不另存 key、不改写 pi 的登录状态。
 - `sessionId` 是 provider 的路由/缓存亲和头，不是消息线程；一次世界运行只用一个，不按角色拆。
 - 启动时打印实际使用的模型串；调错模型必须当场可见。
@@ -79,11 +79,11 @@
 
 讨论与返工风险 → 更新 `docs/` → 切 `docs/design/tasks.md` 任务卡 → 临时 worktree + 分支执行 → 独立验证 → 清卡 → 合并。
 
-一次只做一张卡；每张卡独立 commit，可单独回滚。测试前清掉 `PI_MODEL`，否则环境变量会覆盖 settings，config 用例会假红。
+一次只做一张卡；每张卡独立 commit，可单独回滚。模型配置的用例不读环境变量，不必再清 `PI_MODEL`。
 `docs/design/tasks.md` 只保留未完成卡片：完成后删除卡片，历史在 git/CHANGELOG，不把完成清单堆回临时文件。
 测试文件名只用 `.test.ts`：`vitest.config.ts` 的 `include` 不认 `.tsx`，组件测试用 `createElement` 写（`.tsx` 会被静默跳过，看着“全绿”其实一条没跑）。
 `scripts/play.ts` 与服务端共用 `data/<world>`，**没有锁**：跑试玩器、实验基线前先确认服务没在跑，否则两边各自算 seq。
-自走基线：`env -u PI_MODEL -u PI_PROVIDER pnpm experiment:multi-round -- --beats 8 --tag <tag> --force`；数字写进 `docs/design/backlog.md` 的指标表，产物留 `data/experiment/<tag>/`（不入库）。
+自走基线：`pnpm experiment:multi-round -- --beats 8 --tag <tag> --force`；数字写进 `docs/design/backlog.md` 的指标表，产物留 `data/experiment/<tag>/`（不入库）。
 `docs/research/` 不再保留：调研结论进 `backlog.md` 或设计文档，不新建“证据留档”文件。
 
 - UI 卡改完必须跑一次**浏览器实测**：类型检查与单测全绿也会漏掉抽屉常开、`/` 返回 octet-stream、按钮被遮这类缺陷。测之前先 `pnpm build`：8787 服务读的是 `packages/web/dist`，改了源码不构建，实测跑的是旧页面。

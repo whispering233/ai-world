@@ -56,7 +56,7 @@ AI_WORLD=westworld pnpm play -- --beats 20 --auto   # 换世界；读 content/we
 pnpm test          # vitest（确定性用例，不连模型、不需要凭据）
 pnpm typecheck     # 根 + 各包 tsc --noEmit，必须 0 错误
 pnpm play -- --beats 20 --fresh --auto   # 20 拍，出体检表
-env -u PI_MODEL -u PI_PROVIDER pnpm experiment:multi-round -- --beats 8 --tag smoke --force   # 8 回合自走基线
+pnpm experiment:multi-round -- --beats 8 --tag smoke --force   # 8 回合自走基线
 ```
 
 包结构：`packages/{shared,core,content,server,web}`，依赖方向 `shared ← core ← content ← server ← web`，包入口是 `.ts` 源码（无构建步骤）。发布、tag 与版本号约定见 [docs/design/build.md](docs/design/build.md) §10。
