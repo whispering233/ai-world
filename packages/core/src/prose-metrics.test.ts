@@ -99,6 +99,43 @@ describe('proseMetrics', () => {
     expect(rates.nameCoverage).toBe(1)
   })
 
+  it('新档：一条 passage 覆盖整个回合，分母是回合内全部已落账的人', () => {
+    // 回合：拍 1（玩家开口）+ 拍 2 + 拍 3；旁白只落一条，挂在末拍 seq=3 上
+    const journal: ProseJournalBeat[] = [
+      beat(1, ['player']),
+      beat(2, ['ann', 'doc']),
+      beat(3, ['cody']),
+    ]
+    const metrics = proseMetrics({
+      passages: [passage('你开口，安、道森医生和科迪都看了过来。', 3)],
+      journal,
+      player: 'player',
+      ...pack,
+    })
+    // 4 个人名 / 回合内 4 个已落账的人
+    expect(proseRates(metrics).namesPerPassage).toBe(4)
+    expect(proseRates(metrics).nameCoverage).toBe(1)
+    expect(metrics.committedSum).toBe(4)
+  })
+
+  it('旧档：一个回合里每条拍各有一条 passage，分母退回单拍（旧数字不变）', () => {
+    const journal: ProseJournalBeat[] = [
+      beat(1, ['player']),
+      beat(2, ['ann', 'doc']),
+      beat(3, ['cody']),
+    ]
+    const metrics = proseMetrics({
+      passages: [passage('你推门进去。', 1), passage('安和道森医生都抬了头。', 2), passage('科迪清了清嗓子。', 3)],
+      journal,
+      player: 'player',
+      ...pack,
+    })
+    // 每段只对照自己那一拍：0/1、2/2、1/1 → 均值 1
+    expect(metrics.coveragePassages).toBe(3)
+    expect(proseRates(metrics).nameCoverage).toBe(1)
+    expect(metrics.committedSum).toBe(4)
+  })
+
   it('4-gram 回声：与前 3 段重复的段占满，第一段没有前段所以不计', () => {
     const metrics = proseMetrics({
       passages: [passage('安把杯子推到柜台中间。'), passage('安把杯子推到柜台中间。')],

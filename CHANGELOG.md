@@ -7,15 +7,18 @@
 - 世界开始有背景：世界基底与每个地点的描述会按你所在的地点进入人物与旁白的上下文；裁判仍然只看账本与规则。
 - 世界不再等着你开口：你的一句话只是一条主张，之后在场人物会自己接着说下去，直到把话交回给你、场景折了，或者走满播放上限。
 - 一次发言就是一拍，不再有“同一拍里来回好几轮”的隐藏链路；回放、审计、停止判据各自只有一个出口。
+- 一个回合读一段：回合内不再逐拍吐正文，整段的正文在回合末一次写下，不会出现“读到一半被下一段接上”的碎片感。
 
 ### Added
 - `POST /api/advance`：推进一拍不自带玩家主张；`ignoreSoftStop` 给「继续」用。响应仍是同一套 SSE。
+- `POST /api/finalize`：回合收尾，不推进世界，只补写最后一个回合的正文；幂等。
+- `POST /api/beat` / `POST /api/advance` 接受 `final`（该拍是不是回合最后一拍；缺省 `true`，老客户端行为不变）。
 - `GET /api/session` 下发 `autoAdvance.maxBeats`（缺省 3，clamp `[1,12]`，配置在 `config/models.json`）。
 - `core` 的 `autoStop()` / `shouldStop()`：软停（任一 claim 的 `to` 是玩家）可被关闭，硬停（无人开口 / 折场）不可关闭。
 - `BeatResult.outcome` 三态：`settled` / `silent`（全成功但没人开口）/ `failed`（有人调用失败）；`BeatResult.called` 记录本拍被叫到的人。
 - 人物的 claim 带收件人 `to`：NPC 之间可以互相点名，`to` 写进 journal，成为下一拍自走的依据。
 - 自走注意力预算 k=2：只叫被指向者 + 最热的一人，玩家不占名额、不产生 claim；显式 `BeatInput.selfAdvance` 开关。
-- 旁白连续性：自走序列里的 `NarrationInput.sincePlayer` 只写增量，不重描现场、不收尾。
+- 旁白按回合写：一个回合只在最后一拍调用一次，一条 passage 覆盖整回合；玩家投影按回合下发（`seq`=末拍、`player`=首拍）。
 - 客户端自走循环与「继续」：打字即暂停（暂停不等于中止），继续只关软停、不产生 claim。
 - 裁判新增 `driveHits` 规则（满足 −0.2 / 阻碍 +0.2）与 `driveHits/beat` 指标（体检表与作者壳）。
 - `experiment-multi-round` 记录 `called`，可按拍核对自走是否真的只叫了 k=2。
@@ -27,6 +30,7 @@
 - `BeatResult` 的 `notes` 区分“没有人主张”与“被叫到的人都失败了”，不再互相覆盖。
 - 内容格式：`background` 取代 `scene` 与 `world.ambient`；`canon` 收窄为静态判定规则（单条 ≤60 字、总长 ≤600 字），可被账本推翻的状态交回账本。
 - 裁判的现场只剩地点行 + 账本切片；地点描述与世界基底只进“说话的角色”的 prompt。
+- 模型配置收紧：四个角色只从 `config/models.json` 读，缺失或写坏就启动报错；不再跟随 pi 的 `settings.json`、`PI_MODEL`、`PI_PROVIDER`。
 
 ### Fixed
 - `split()` 把空 outward 当成解析失败，导致 `silent` 永不成立。

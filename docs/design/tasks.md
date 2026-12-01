@@ -39,14 +39,4 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/ui/DESIGN.md` §3/§4、决策 #61
 
-### T04 脚本与指标按回合 + D3 判定
-
-- **目标**：试玩器与实验脚本能驱动回合级旁白；散文指标按回合算；同日三臂 + 盲标给出 D3 是否值得留下的判定
-- **改动范围**：`scripts/play.ts`、`scripts/experiment-multi-round.ts`、`packages/core/src/prose-metrics.ts`（覆盖率按回合）、`packages/core/src/prose-metrics.test.ts`、`scripts/prose-metrics.ts`、`docs/design/backlog.md` §2；不改 server / web
-- **依赖**：T03
-- **验收**：
-  1. `pnpm test` 与 `pnpm typecheck` 全绿
-  2. `pnpm metrics:prose` 在**旧档**（`p2-sub-1..3`，拍级）与**新档**（`p3-round-1..3`，回合级）上都能算且不报错；同一个旧档在改动前后算出的四个数与 `backlog §2` 记的一致
-  3. 三臂 `p3-round-1..3`（`--data C:/projects/ai-world/data/experiment`，串行，模型串一致）跑完，盲标（S、A 清单感、B 姿势收束、D 具体变化、E 重述未变化状态）与护栏（4-gram 回声 ≤ `p2-sub` +1pp、落账者被提到率 ≥ `p2-sub` −2pp、正文中位字数 ≥ `p2-sub` 的 70%）一起报；判定标准：**S 明显上升（≥ +0.4）** 才算 D3 成立
-- **回滚**：`git revert <sha>`；实验产物在 `data/`（不入库）
-- **参考**：`docs/design/20-referee.md` §7.2、`backlog` §2、决策 #60/#61
+没有卡片。
